@@ -39,7 +39,11 @@ func (c *Client) SearchMulti(ctx context.Context, request searchapi.MultiSearchR
 	}
 	queries := make([]MultiSearchQuery, len(req.Queries))
 	for i, query := range req.Queries {
-		queries[i] = MultiSearchQuery{IndexUID: query.IndexUID, SearchRequest: query.SearchRequest}
+		searchRequest := query.SearchRequest
+		if request.Queries[i].RequireAllTerms {
+			searchRequest.MatchingStrategy = "all"
+		}
+		queries[i] = MultiSearchQuery{IndexUID: query.IndexUID, SearchRequest: searchRequest}
 	}
 	result, err := c.MultiSearch(ctx, MultiSearchRequest{Queries: queries})
 	if err != nil {
