@@ -233,6 +233,32 @@ func TestEngineMultiSearchAdapter(t *testing.T) {
 	}
 }
 
+func TestEngineMultiSearchRequireAllTerms(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Queries []map[string]any `json:"queries"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.Queries) != 1 || body.Queries[0]["matchingStrategy"] != "all" {
+			t.Fatalf("multi-search query should require all terms: %+v", body.Queries)
+		}
+		_, _ = io.WriteString(w, `{"results":[{"hits":[],"estimatedTotalHits":0}]}`)
+	}))
+	defer server.Close()
+	client, err := New(Config{URL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.SearchMulti(context.Background(), searchapi.MultiSearchRequest{Queries: []searchapi.MultiSearchQuery{{
+		IndexUID: "catalog", SearchRequest: searchapi.SearchRequest{Q: "red tea", RequireAllTerms: true},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSwapIndexPairsSendsOneAtomicBatch(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/swap-indexes" {
