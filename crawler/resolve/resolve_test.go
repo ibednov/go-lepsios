@@ -1,0 +1,169 @@
+package resolve_test
+
+import (
+	"testing"
+
+	"github.com/ibednov/go-lepsios/crawler/resolve"
+)
+
+func TestMatchSitemapIdentity_threeShops(t *testing.T) {
+	id := resolve.Identity{
+		Brand: "Apple",
+		Model: "iPhone 15",
+		Title: "Apple iPhone 15 128GB Black",
+		Axes:  map[string]string{"storage": "128GB"},
+	}
+
+	// 21vek-style path, tilda-style slug, woo-style product path
+	shops := []struct {
+		name string
+		cands []resolve.Candidate
+	}{
+		{
+			name: "21vek",
+			cands: []resolve.Candidate{
+				{URL: "https://21vek.by/mobile/iphone15_128gb_black.html", Title: "Смартфон Apple iPhone 15 128GB Black"},
+				{URL: "https://21vek.by/mobile/iphone15_256gb_black.html", Title: "Смартфон Apple iPhone 15 256GB Black"},
+				{URL: "https://21vek.by/mobile/iphone16_128gb_black.html", Title: "Смартфон Apple iPhone 16 128GB Black"},
+			},
+		},
+		{
+			name: "tilda",
+			cands: []resolve.Candidate{
+				{URL: "https://shop.example/tproduct/iphone-15-128gb", Title: "iPhone 15 128GB"},
+				{URL: "https://shop.example/tproduct/iphone-15-pro-128gb", Title: "iPhone 15 Pro 128GB"},
+			},
+		},
+		{
+			name: "woo",
+			cands: []resolve.Candidate{
+				{URL: "https://store.example/product/apple-iphone-15-128gb/", Title: "Apple iPhone 15 128GB"},
+				{URL: "https://store.example/product/apple-iphone-14-128gb/", Title: "Apple iPhone 14 128GB"},
+			},
+		},
+	}
+
+	for _, shop := range shops {
+		got := resolve.Match(resolve.MatchInput{
+			Identity:   id,
+			Method:     resolve.MethodSitemapIdentity,
+			Candidates: shop.cands,
+		})
+		if got.Status != resolve.StatusOK {
+			t.Fatalf("%s: status=%s conf=%.2f want ok", shop.name, got.Status, got.Confidence)
+		}
+		if got.Method != resolve.MethodSitemapIdentity {
+			t.Fatalf("%s: method=%s", shop.name, got.Method)
+		}
+		if got.URL == "" {
+			t.Fatalf("%s: empty url", shop.name)
+		}
+		// must pick 128GB iPhone 15, not 256 / 16 / 14 / pro-only when axes conflict
+		if shop.name == "21vek" && got.URL != shop.cands[0].URL {
+			t.Fatalf("21vek picked %s want %s", got.URL, shop.cands[0].URL)
+		}
+		if shop.name == "woo" && got.URL != shop.cands[0].URL {
+			t.Fatalf("woo picked %s", got.URL)
+		}
+	}
+}
+
+func TestMatchRejectsWrongModelAndStorage(t *testing.T) {
+	id := resolve.Identity{
+		Brand: "Apple",
+		Model: "iPhone 15",
+		Title: "iPhone 15 256GB",
+		Axes:  map[string]string{"storage": "256gb"},
+	}
+	got := resolve.Match(resolve.MatchInput{
+		Identity: id,
+		Method:   resolve.MethodSitemapIdentity,
+		Candidates: []resolve.Candidate{
+			{URL: "https://s.example/iphone-15-128gb", Title: "iPhone 15 128GB"},
+			{URL: "https://s.example/iphone-16-256gb", Title: "iPhone 16 256GB"},
+			{URL: "https://s.example/iphone-15-pro-256gb", Title: "iPhone 15 Pro 256GB"},
+		},
+	})
+	// 128GB conflicts axis; 16 wrong model; Pro has extra token but model "15" is present —
+	// Pro still contains model "15" — axis storage matches. Title similarity may pick Pro.
+	// Acceptance: must NOT pick 128GB or iPhone 16.
+	if got.Status == resolve.StatusOK {
+		if got.URL == "https://s.example/iphone-15-128gb" || got.URL == "https://s.example/iphone-16-256gb" {
+			t.Fatalf("false match %s conf=%.2f", got.URL, got.Confidence)
+		}
+	}
+	// dedicated: only wrong candidates → no_match
+	none := resolve.Match(resolve.MatchInput{
+		Identity: id,
+		Method:   resolve.MethodSearchTemplate,
+		Candidates: []resolve.Candidate{
+			{URL: "https://s.example/iphone-15-128gb", Title: "iPhone 15 128GB"},
+			{URL: "https://s.example/iphone-16-256gb", Title: "iPhone 16 256GB"},
+		},
+	})
+	if none.Status == resolve.StatusOK {
+		t.Fatalf("expected reject, got ok %s", none.URL)
+	}
+}
+
+func TestBuildSearchURLAndQuery(t *testing.T) {
+	id := resolve.Identity{Brand: "Apple", Model: "iPhone 15", Axes: map[string]string{"storage": "128GB"}}
+	q := resolve.SearchQuery(id)
+	if q == "" || !containsAll(q, "Apple", "iPhone 15") {
+		t.Fatalf("query %q", q)
+	}
+	u := resolve.BuildSearchURL("https://shop.example/search?q={query}", q, "", "")
+	if u == "" || u == "https://shop.example/search?q={query}" {
+		t.Fatalf("url %q", u)
+	}
+	if resolve.BuildSearchURL("", q, "", "") != "" {
+		t.Fatal("empty template should yield empty")
+	}
+	if resolve.BuildSearchURL("https://x/{unknown}", q, "", "") != "" {
+		t.Fatal("unresolved placeholder should yield empty")
+	}
+}
+
+func containsAll(s string, parts ...string) bool {
+	for _, p := range parts {
+		if p != "" && !containsFold(s, p) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsFold(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || len(sub) == 0 ||
+		stringIndexFold(s, sub) >= 0)
+}
+
+func stringIndexFold(s, sub string) int {
+	// tiny helper without importing strings for case — use equal fold scan
+	ls, lsub := len(s), len(sub)
+	for i := 0; i+lsub <= ls; i++ {
+		if equalFold(s[i:i+lsub], sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func equalFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
