@@ -8,6 +8,7 @@ date-range + pagination helpers, and an auth `Middleware` + stateless
 product types, SQL, or business defaults — a product supplies those via adapters.
 
 ```go
+// Dual-header auth (Spending): KeyIDHeader + KeyHeader.
 mw := mcpx.Middleware{
 	KeyIDHeader:      "X-App-Key-ID",
 	KeyHeader:        "X-App-Key",
@@ -16,7 +17,17 @@ mw := mcpx.Middleware{
 	AuthErrorCode:    "key_authentication_failed",
 	PreAuth:          []mcpx.Check{featureFlagCheck},  // e.g. global flag -> 403
 	PostAuth:         []mcpx.IdentityCheck{quotaCheck}, // e.g. per-subject quota -> 429
-	OnError:          func(err error) { log.Error().Err(err).Msg("mcp auth") },
+	OnError:          func(keyID string, err error) { log.Error().Err(err).Msg("mcp auth") },
+}
+
+// Bearer auth (aggr / tea-find style): Authorization: Bearer <token>.
+// Authenticate is called as Authenticate(ctx, "", token); PreAuth still receives
+// the raw token so products can guard a prefix (e.g. "aggr_mcp_").
+mwBearer := mcpx.Middleware{
+	BearerAuth:       true,
+	Authenticator:    appAuthenticator{deps},
+	UnauthorizedCode: "unauthorized",
+	PreAuth:          []mcpx.Check{tokenPrefixCheck, featureFlagCheck},
 }
 
 cfg := mcpx.HandlerConfig{

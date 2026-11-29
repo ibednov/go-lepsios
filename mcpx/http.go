@@ -42,9 +42,16 @@ type IdentityCheck func(ctx context.Context, id Identity) *HTTPError
 
 // Middleware authenticates MCP requests by header credentials and runs ordered
 // pre/post-auth checks, placing the resolved Identity on the request context.
+//
+// When BearerAuth is true, credentials come from `Authorization: Bearer <token>`
+// and Authenticate is called as Authenticate(ctx, "", token). PreAuth still
+// receives the raw token string so products can guard its format (e.g. prefix).
+// When BearerAuth is false, the dual KeyIDHeader + KeyHeader path is used
+// (Spending-compatible).
 type Middleware struct {
 	KeyIDHeader      string
 	KeyHeader        string
+	BearerAuth       bool
 	Authenticator    Authenticator
 	UnauthorizedCode string
 	AuthErrorCode    string
@@ -67,22 +74,21 @@ func (m Middleware) authErrorCode() string {
 	return m.AuthErrorCode
 }
 
-// Wrap authenticates each request before delegating to next. Order: read & trim
-// the key id and secret headers (either empty => 401); run each PreAuth check
+// Wrap authenticates each request before delegating to next. Order: read
+// credentials (Bearer or dual headers; missing => 401); run each PreAuth check
 // (first non-nil rejects); authenticate (err => 500 via OnError+AuthErrorCode,
 // !ok => 401); run each PostAuth check with the identity (first non-nil rejects);
 // store the identity on the context and serve next.
 func (m Middleware) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		keyID := strings.TrimSpace(r.Header.Get(m.KeyIDHeader))
-		secret := r.Header.Get(m.KeyHeader)
-		if keyID == "" || secret == "" {
+		keyID, secret, preAuthKey, okCreds := m.credentials(r)
+		if !okCreds {
 			WriteError(w, http.StatusUnauthorized, m.unauthorizedCode())
 			return
 		}
 		ctx := r.Context()
 		for _, check := range m.PreAuth {
-			if herr := check(ctx, keyID); herr != nil {
+			if herr := check(ctx, preAuthKey); herr != nil {
 				WriteError(w, herr.Status, herr.Code)
 				return
 			}
@@ -90,7 +96,7 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 		id, ok, err := m.Authenticator.Authenticate(ctx, keyID, secret)
 		if err != nil {
 			if m.OnError != nil {
-				m.OnError(keyID, err)
+				m.OnError(preAuthKey, err)
 			}
 			WriteError(w, http.StatusInternalServerError, m.authErrorCode())
 			return
@@ -108,6 +114,31 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 		ctx = ContextWithIdentity(ctx, id)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// credentials extracts auth material. BearerAuth uses Authorization: Bearer;
+// otherwise dual KeyID/Key headers. preAuthKey is what PreAuth sees (token for
+// Bearer, key id for dual headers).
+func (m Middleware) credentials(r *http.Request) (keyID, secret, preAuthKey string, ok bool) {
+	if m.BearerAuth {
+		const prefix = "Bearer "
+		h := strings.TrimSpace(r.Header.Get("Authorization"))
+		if len(h) < len(prefix) || !strings.EqualFold(h[:len(prefix)], prefix) {
+			return "", "", "", false
+		}
+		token := strings.TrimSpace(h[len(prefix):])
+		if token == "" {
+			return "", "", "", false
+		}
+		// Authenticate(ctx, "", token); PreAuth still sees the raw token.
+		return "", token, token, true
+	}
+	keyID = strings.TrimSpace(r.Header.Get(m.KeyIDHeader))
+	secret = r.Header.Get(m.KeyHeader)
+	if keyID == "" || secret == "" {
+		return "", "", "", false
+	}
+	return keyID, secret, keyID, true
 }
 
 // HandlerConfig configures the stateless Streamable HTTP handler. MaxBodyBytes,
