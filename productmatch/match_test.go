@@ -84,7 +84,7 @@ func TestNormalizeBrandAlias(t *testing.T) {
 		"":                "",
 	}
 	for in, want := range cases {
-		if got := NormalizeBrandAlias(in); got != want {
+		if got := productmatch.NormalizeBrandAlias(in); got != want {
 			t.Errorf("NormalizeBrandAlias(%q)=%q want %q", in, got, want)
 		}
 	}
