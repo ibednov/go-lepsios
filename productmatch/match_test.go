@@ -77,6 +77,8 @@ func TestNormalizeBrandAlias(t *testing.T) {
 		"Apple Watch":     "applewatch",
 		"Bambu Lab":       "bambulab",
 		"CMF by Nothing":  "cmfbynothing",
+		"Xenium":          "xenium",
+		"Philips":         "philips",
 		"Steam Deck":      "steamdeck",
 		"Яндекс ТВ":       "яндекств",
 		"  Galaxy  ":      "galaxy",
