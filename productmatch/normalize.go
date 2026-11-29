@@ -167,3 +167,17 @@ func tokenize(normalizedTitle string) []string {
 func isLetterOrDigit(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
+
+// brandAliasStripRE drops everything that is not a letter or digit (spaces,
+// hyphens, punctuation). Used as the single alias_norm form for crawl_brand_alias.
+var brandAliasStripRE = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+// NormalizeBrandAlias returns the canonical lookup key for a brand alias:
+// lowercase, no spaces/hyphens/punctuation. Empty input yields "".
+func NormalizeBrandAlias(alias string) string {
+	alias = strings.ToLower(strings.TrimSpace(alias))
+	if alias == "" {
+		return ""
+	}
+	return brandAliasStripRE.ReplaceAllString(alias, "")
+}

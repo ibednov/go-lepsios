@@ -70,3 +70,22 @@ func TestMergeUniqueURLs(t *testing.T) {
 	)
 	require.Len(t, merged, 2)
 }
+
+func TestNormalizeBrandAlias(t *testing.T) {
+	cases := map[string]string{
+		"Redmi":           "redmi",
+		"Apple Watch":     "applewatch",
+		"Bambu Lab":       "bambulab",
+		"CMF by Nothing":  "cmfbynothing",
+		"Steam Deck":      "steamdeck",
+		"Яндекс ТВ":       "яндекств",
+		"  Galaxy  ":      "galaxy",
+		"Watch GT":        "watchgt",
+		"":                "",
+	}
+	for in, want := range cases {
+		if got := NormalizeBrandAlias(in); got != want {
+			t.Errorf("NormalizeBrandAlias(%q)=%q want %q", in, got, want)
+		}
+	}
+}
