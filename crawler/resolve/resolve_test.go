@@ -167,3 +167,37 @@ func equalFold(a, b string) bool {
 	}
 	return true
 }
+
+
+func TestMatchRejectsAirPodsForiPhoneAir(t *testing.T) {
+	id := resolve.Identity{
+		Brand: "Apple",
+		Model: "iPhone Air",
+		Title: "Apple iPhone Air 256GB",
+		Axes:  map[string]string{"storage": "256gb"},
+	}
+	got := resolve.Match(resolve.MatchInput{
+		Identity: id,
+		Method:   resolve.MethodSitemapIdentity,
+		Candidates: []resolve.Candidate{
+			{URL: "https://s.example/airpods-pro-2", Title: "Apple AirPods Pro 2"},
+			{URL: "https://s.example/airpods-max", Title: "AirPods Max"},
+			{URL: "https://s.example/iphone-15-air", Title: "iPhone 15 256GB"},
+		},
+	})
+	if got.Status == resolve.StatusOK {
+		t.Fatalf("false OK on %s conf=%.2f", got.URL, got.Confidence)
+	}
+	// correct iPhone Air URL must win when present
+	ok := resolve.Match(resolve.MatchInput{
+		Identity: id,
+		Method:   resolve.MethodSitemapIdentity,
+		Candidates: []resolve.Candidate{
+			{URL: "https://s.example/airpods-pro", Title: "AirPods Pro"},
+			{URL: "https://s.example/iphone-air-256gb", Title: "Apple iPhone Air 256GB"},
+		},
+	})
+	if ok.Status != resolve.StatusOK || ok.URL != "https://s.example/iphone-air-256gb" {
+		t.Fatalf("want iPhone Air URL, got status=%s url=%s conf=%.2f", ok.Status, ok.URL, ok.Confidence)
+	}
+}

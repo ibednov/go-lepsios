@@ -357,17 +357,38 @@ func modelPresent(hay, model string) bool {
 	}
 	hay = strings.ToLower(hay)
 	// allow "iphone 15 pro" model "15 pro" or "iphone-15-pro"
-	normHay := nonAlnumRE.ReplaceAllString(hay, " ")
-	normHay = spaceRE.ReplaceAllString(normHay, " ")
-	normModel := nonAlnumRE.ReplaceAllString(model, " ")
-	normModel = spaceRE.ReplaceAllString(normModel, " ")
-	if strings.Contains(normHay, strings.TrimSpace(normModel)) {
+	normHay := " " + spaceRE.ReplaceAllString(nonAlnumRE.ReplaceAllString(hay, " "), " ") + " "
+	normModel := strings.TrimSpace(spaceRE.ReplaceAllString(nonAlnumRE.ReplaceAllString(model, " "), " "))
+	if normModel == "" {
 		return true
 	}
-	// compact form: iphone15pro
-	compactHay := strings.ReplaceAll(normHay, " ", "")
-	compactModel := strings.ReplaceAll(strings.TrimSpace(normModel), " ", "")
-	return compactModel != "" && strings.Contains(compactHay, compactModel)
+	// Whole-word tokens only — "air" must not match inside "airpods".
+	allWords := true
+	for _, tok := range strings.Fields(normModel) {
+		if !strings.Contains(normHay, " "+tok+" ") {
+			allWords = false
+			break
+		}
+	}
+	if allWords {
+		return true
+	}
+	// Compact form: iphone15pro — reject when a model token is a proper
+	// substring of a longer hay token (air ⊂ airpods).
+	compactHay := strings.ReplaceAll(strings.TrimSpace(normHay), " ", "")
+	compactModel := strings.ReplaceAll(normModel, " ", "")
+	if compactModel == "" || !strings.Contains(compactHay, compactModel) {
+		return false
+	}
+	hayToks := strings.Fields(strings.TrimSpace(normHay))
+	for _, tok := range strings.Fields(normModel) {
+		for _, ht := range hayToks {
+			if ht != tok && strings.Contains(ht, tok) && len(ht) > len(tok) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func extractModelHint(title, model string) string {
