@@ -9,7 +9,9 @@ Crawlers may call `parser` when a product page needs shared extract (optional).
 - `Adapter` — `Discover` / `Fetch`
 - `Registry.RegisterFactory(kind, …)`
 - kinds: `woocommerce_store_api`, `tilda_store`, `sitemap_jsonld`
-- `httpclient`, `errors`, `pricing`
+- `httpclient`, `errors`, `pricing`, `plan`, `resolve`
+- `resolve.Match` — score sitemap/search candidates by identity (`sitemap_identity` | `search_template`); host fetches
+- `resolve.BuildSearchURL` — fill `searchUrlTemplate` (`{query}` / `{q}` / `{sku}` / `{gtin}`)
 
 ## Host owns
-UA, category filters, FX, matching, schedule, DB outcomes.
+UA, category filters, FX, matching, schedule, DB outcomes, writing `product_source_urls`.
