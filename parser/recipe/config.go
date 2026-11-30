@@ -51,7 +51,7 @@ type Config struct {
 	// --- api_json ---
 	// APIURLTemplate: {id}, {page_host} (hostname without www). Empty = HTML-only.
 	APIURLTemplate string `json:"api_url_template,omitempty"`
-	// PathKeyMode: ""|"group" = PathIDGroup; "last_segment" = onliner-style key.
+	// PathKeyMode: ""|"group" = PathIDGroup; "last_segment" = last-segment key.
 	PathKeyMode       string   `json:"path_key_mode,omitempty"`
 	RejectPathRoots   []string `json:"reject_path_roots,omitempty"`
 	StripPathSuffixes []string `json:"strip_path_suffixes,omitempty"`

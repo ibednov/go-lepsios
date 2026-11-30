@@ -14,17 +14,17 @@ func TestMatchSitemapIdentity_threeShops(t *testing.T) {
 		Axes:  map[string]string{"storage": "128GB"},
 	}
 
-	// 21vek-style path, tilda-style slug, woo-style product path
+	// shopx-style path, tilda-style slug, woo-style product path
 	shops := []struct {
 		name string
 		cands []resolve.Candidate
 	}{
 		{
-			name: "21vek",
+			name: "shopx",
 			cands: []resolve.Candidate{
-				{URL: "https://21vek.by/mobile/iphone15_128gb_black.html", Title: "Смартфон Apple iPhone 15 128GB Black"},
-				{URL: "https://21vek.by/mobile/iphone15_256gb_black.html", Title: "Смартфон Apple iPhone 15 256GB Black"},
-				{URL: "https://21vek.by/mobile/iphone16_128gb_black.html", Title: "Смартфон Apple iPhone 16 128GB Black"},
+				{URL: "https://shop.example/mobile/iphone15_128gb_black.html", Title: "Смартфон Apple iPhone 15 128GB Black"},
+				{URL: "https://shop.example/mobile/iphone15_256gb_black.html", Title: "Смартфон Apple iPhone 15 256GB Black"},
+				{URL: "https://shop.example/mobile/iphone16_128gb_black.html", Title: "Смартфон Apple iPhone 16 128GB Black"},
 			},
 		},
 		{
@@ -59,8 +59,8 @@ func TestMatchSitemapIdentity_threeShops(t *testing.T) {
 			t.Fatalf("%s: empty url", shop.name)
 		}
 		// must pick 128GB iPhone 15, not 256 / 16 / 14 / pro-only when axes conflict
-		if shop.name == "21vek" && got.URL != shop.cands[0].URL {
-			t.Fatalf("21vek picked %s want %s", got.URL, shop.cands[0].URL)
+		if shop.name == "shopx" && got.URL != shop.cands[0].URL {
+			t.Fatalf("shopx picked %s want %s", got.URL, shop.cands[0].URL)
 		}
 		if shop.name == "woo" && got.URL != shop.cands[0].URL {
 			t.Fatalf("woo picked %s", got.URL)

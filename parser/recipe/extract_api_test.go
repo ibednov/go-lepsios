@@ -41,15 +41,15 @@ func TestExtractAPISteamPaid(t *testing.T) {
 	}
 }
 
-func TestExtractAPIOnliner(t *testing.T) {
+func TestExtractAPICatalogShape(t *testing.T) {
 	body := `{"extended_name":"Phone X","full_name":"","name":"x","images":{"header":"https://img/h.jpg"},"prices":{"price_min":{"amount":"123.45","currency":"BYN"}}}`
 	cfg := Config{
-		Code: "onliner", Hosts: []string{"catalog.onliner.by"},
-		APITitlePaths: []string{"extended_name", "full_name", "name"},
-		APIPricePaths: []string{"prices.price_min.amount"},
+		Code: "catalog", Hosts: []string{"catalog.example.test"},
+		APITitlePaths:    []string{"extended_name", "full_name", "name"},
+		APIPricePaths:    []string{"prices.price_min.amount"},
 		APICurrencyPaths: []string{"prices.price_min.currency"},
-		APIImagePaths: []string{"images.header"},
-		DefaultCurrency: "BYN",
+		APIImagePaths:    []string{"images.header"},
+		DefaultCurrency:  "BYN",
 	}
 	s := ExtractAPI(body, cfg, "key")
 	if s.Title != "Phone X" || s.Price != 123.45 || s.ImageURL == "" {
@@ -57,13 +57,13 @@ func TestExtractAPIOnliner(t *testing.T) {
 	}
 }
 
-func TestExtractAPIDetmir(t *testing.T) {
+func TestExtractAPINestedItem(t *testing.T) {
 	body := `{"item":{"title":"Toy","price":{"price":10.5},"prices":{"sale":0},"pictures":[{"web":"https://p/w.jpg","original":"https://p/o.jpg"}],"brands":[{"title":"Brand"}]}}`
 	cfg := Config{
-		Code: "detmir", Hosts: []string{"detmir.by"},
-		APITitlePaths: []string{"item.title"},
-		APIPricePaths: []string{"item.price.price", "item.prices.sale"},
-		APIImagePaths: []string{"item.pictures.0.web", "item.pictures.0.original"},
+		Code: "shop", Hosts: []string{"shop.example.test"},
+		APITitlePaths:   []string{"item.title"},
+		APIPricePaths:   []string{"item.price.price", "item.prices.sale"},
+		APIImagePaths:   []string{"item.pictures.0.web", "item.pictures.0.original"},
 		DefaultCurrency: "BYN",
 	}
 	s := ExtractAPI(body, cfg, "1")

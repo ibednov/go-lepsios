@@ -70,7 +70,7 @@ func TestReconcile_StartCreatesSkippedJobsAndPartial(t *testing.T) {
 			CrawlEnabled: true, DayStartLocal: "03:00", Location: time.UTC,
 		},
 		Now:               now,
-		AggregatorSources: []string{"onliner", "shopby"},
+		AggregatorSources: []string{"agg-a", "agg-b"},
 		ImplementedStages: map[string]bool{}, // none implemented
 	})
 	if !res.Started || res.NewStatus != plan.DayPartial {
@@ -98,7 +98,7 @@ func TestReconcile_StartCreatesSkippedJobsAndPartial(t *testing.T) {
 
 func TestReconcile_IdempotentJobKeys(t *testing.T) {
 	existing := []plan.Job{
-		{Stage: plan.StageHarvest, SourceID: "onliner", Status: plan.JobSkipped},
+		{Stage: plan.StageHarvest, SourceID: "agg-a", Status: plan.JobSkipped},
 		{Stage: plan.StageNormalize, Status: plan.JobSkipped},
 		{Stage: plan.StageUpsert, Status: plan.JobSkipped},
 		{Stage: plan.StageShopDiscovery, Status: plan.JobSkipped},
@@ -110,10 +110,10 @@ func TestReconcile_IdempotentJobKeys(t *testing.T) {
 		Day: day, Jobs: existing,
 		Settings:          plan.Settings{CrawlEnabled: true},
 		Now:               time.Date(2026, 11, 30, 4, 0, 0, 0, time.UTC),
-		AggregatorSources: []string{"onliner"},
+		AggregatorSources: []string{"agg-a"},
 		ImplementedStages: map[string]bool{},
 	})
-	// missing harvest for shopby only if we pass both — pass only onliner so no creates
+	// missing harvest for agg-b only if we pass both — pass only agg-a so no creates
 	if len(res.CreateJobs) != 0 {
 		t.Fatalf("expected no creates, got %+v", res.CreateJobs)
 	}
