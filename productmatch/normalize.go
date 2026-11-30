@@ -174,6 +174,8 @@ var brandAliasStripRE = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 
 // NormalizeBrandAlias returns the canonical lookup key for a brand alias:
 // lowercase, no spaces/hyphens/punctuation. Empty input yields "".
+// Callers map the key to a brand (e.g. crawl_brand_alias / identity dictionary);
+// this helper never hard-codes manufacturer labels.
 func NormalizeBrandAlias(alias string) string {
 	alias = strings.ToLower(strings.TrimSpace(alias))
 	if alias == "" {
