@@ -26,6 +26,11 @@ func Builtin() []Config {
 			Image:            []string{"jsonld_product_image", "og_image"},
 			Currency:         []string{"jsonld_price_currency", "default_currency"},
 			NoPrice:          "error",
+			// listing (fixtures only live; WAF 468 on real net)
+			ListingKind:        "html_links",
+			ListingURLTemplate: "https://shop.by/{category}/",
+			ProductLinkRegex:   `https://shop\.by/[a-z0-9_]+/[a-z0-9_./-]+`,
+			ListingPageParam:   "page",
 		},
 		{
 			Version:          1,
@@ -93,6 +98,10 @@ func Builtin() []Config {
 			Image:             []string{"jsonld_product_image", "next_data_image", "og_image"},
 			Currency:          []string{"jsonld_price_currency", "default_currency"},
 			NoPrice:           "error",
+			ListingKind:        "html_links",
+			ListingURLTemplate: "https://www.21vek.by/{category}/?filter[brand][]={brand}&page={page}",
+			ProductLinkRegex:   `https://www\.21vek\.by/[a-z0-9_./-]+\.html`,
+			ListingPageParam:   "page",
 		},
 		{
 			Version: 1, Code: "steam",
@@ -131,6 +140,11 @@ func Builtin() []Config {
 			Image:            []string{"jsonld_product_image", "og_image"},
 			Currency:         []string{"jsonld_price_currency", "default_currency"},
 			NoPrice:          "error", // card parse: no offers → no_price (not title-only success)
+			// listing harvest
+			ListingKind:        "html_links",
+			ListingURLTemplate: "https://catalog.onliner.by/{category}?mfr={brand}&page={page}",
+			ProductLinkRegex:   `https://catalog\.onliner\.by/[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_-]+`,
+			ListingPageParam:   "page",
 		},
 		{
 			Version: 1, Code: "detmir",

@@ -13,6 +13,9 @@ const KindHTML = "html_jsonld"
 // KindAPI is path-id → JSON API GET (+ optional HTML fallback).
 const KindAPI = "api_json"
 
+// KindListing is category/search listing extract (harvest), not a product card.
+const KindListing = "listing"
+
 // Kind is the default/legacy alias for KindHTML.
 const Kind = KindHTML
 
@@ -72,6 +75,32 @@ type Config struct {
 	Currency []string `json:"currency,omitempty"`
 	// NoPrice: "error" (default) → no_price; "allow" → nil price OK
 	NoPrice string `json:"no_price,omitempty"`
+
+	// --- listing (KindListing / dual-mode card recipes that also harvest) ---
+	// ListingURLTemplate: {category}, {brand}, {page}, {cursor}. Empty = host builds URL.
+	ListingURLTemplate string `json:"listing_url_template,omitempty"`
+	// ListingKind: "html_links" | "json_products" (default html_links).
+	ListingKind string `json:"listing_kind,omitempty"`
+	// HTML: CSS-ish simple selectors are not used — regex / path patterns only (stdlib).
+	// ProductLinkRegex: full product URL match; group 1 = product key if set.
+	ProductLinkRegex string `json:"product_link_regex,omitempty"`
+	// ProductKeyGroup: 1-based capture for product key (0 = last path segment).
+	ProductKeyGroup int `json:"product_key_group,omitempty"`
+	// Title from nearby text is optional; TitleAttr on <a> when ListingKind=html_links.
+	ListingTitleAttr string `json:"listing_title_attr,omitempty"`
+	// JSON listing: root array path + field paths (dot notation).
+	ListingItemsPath  string   `json:"listing_items_path,omitempty"`
+	ListingKeyPaths   []string `json:"listing_key_paths,omitempty"`
+	ListingURLPaths   []string `json:"listing_url_paths,omitempty"`
+	ListingTitlePaths []string `json:"listing_title_paths,omitempty"`
+	ListingImagePaths []string `json:"listing_image_paths,omitempty"`
+	ListingBrandPaths []string `json:"listing_brand_paths,omitempty"`
+	// Price hints diagnostic only (not for public offers).
+	ListingPriceMinPaths []string `json:"listing_price_min_paths,omitempty"`
+	ListingPriceMaxPaths []string `json:"listing_price_max_paths,omitempty"`
+	// Next page: "page" query increment, or JSON next cursor path.
+	ListingPageParam    string `json:"listing_page_param,omitempty"` // default "page"
+	ListingNextPagePath string `json:"listing_next_page_path,omitempty"`
 }
 
 func ParseConfig(raw json.RawMessage) (Config, error) {
