@@ -118,17 +118,23 @@ type MultiSearchResult struct {
 }
 
 type IndexSettings struct {
-	SearchableAttributes []string            `json:"searchableAttributes,omitempty"`
-	DisplayedAttributes  []string            `json:"displayedAttributes,omitempty"`
-	FilterableAttributes []string            `json:"filterableAttributes,omitempty"`
-	SortableAttributes   []string            `json:"sortableAttributes,omitempty"`
-	RankingRules         []string            `json:"rankingRules,omitempty"`
-	StopWords            []string            `json:"stopWords,omitempty"`
-	Synonyms             map[string][]string `json:"synonyms,omitempty"`
-	TypoTolerance        *TypoTolerance      `json:"typoTolerance,omitempty"`
-	DistinctAttribute    string              `json:"distinctAttribute,omitempty"`
-	Faceting             *FacetingSettings   `json:"faceting,omitempty"`
-	Pagination           *PaginationSettings `json:"pagination,omitempty"`
+	SearchableAttributes []string              `json:"searchableAttributes,omitempty"`
+	DisplayedAttributes  []string              `json:"displayedAttributes,omitempty"`
+	FilterableAttributes []string              `json:"filterableAttributes,omitempty"`
+	SortableAttributes   []string              `json:"sortableAttributes,omitempty"`
+	RankingRules         []string              `json:"rankingRules,omitempty"`
+	StopWords            []string              `json:"stopWords,omitempty"`
+	Synonyms             map[string][]string   `json:"synonyms,omitempty"`
+	TypoTolerance        *TypoTolerance        `json:"typoTolerance,omitempty"`
+	DistinctAttribute    string                `json:"distinctAttribute,omitempty"`
+	Faceting             *FacetingSettings     `json:"faceting,omitempty"`
+	Pagination           *PaginationSettings   `json:"pagination,omitempty"`
+	LocalizedAttributes  []LocalizedAttributes `json:"localizedAttributes,omitempty"`
+}
+
+type LocalizedAttributes struct {
+	AttributePatterns []string `json:"attributePatterns"`
+	Locales           []string `json:"locales"`
 }
 
 // MarshalJSON preserves the distinction between an omitted setting (nil) and
@@ -136,17 +142,18 @@ type IndexSettings struct {
 // empty array/map to clear a setting, while other callers may leave it untouched.
 func (s IndexSettings) MarshalJSON() ([]byte, error) {
 	type settingsJSON struct {
-		SearchableAttributes []string             `json:"searchableAttributes,omitempty"`
-		DisplayedAttributes  []string             `json:"displayedAttributes,omitempty"`
-		FilterableAttributes []string             `json:"filterableAttributes,omitempty"`
-		SortableAttributes   []string             `json:"sortableAttributes,omitempty"`
-		RankingRules         []string             `json:"rankingRules,omitempty"`
-		StopWords            *[]string            `json:"stopWords,omitempty"`
-		Synonyms             *map[string][]string `json:"synonyms,omitempty"`
-		TypoTolerance        *TypoTolerance       `json:"typoTolerance,omitempty"`
-		DistinctAttribute    string               `json:"distinctAttribute,omitempty"`
-		Faceting             *FacetingSettings    `json:"faceting,omitempty"`
-		Pagination           *PaginationSettings  `json:"pagination,omitempty"`
+		SearchableAttributes []string              `json:"searchableAttributes,omitempty"`
+		DisplayedAttributes  []string              `json:"displayedAttributes,omitempty"`
+		FilterableAttributes []string              `json:"filterableAttributes,omitempty"`
+		SortableAttributes   []string              `json:"sortableAttributes,omitempty"`
+		RankingRules         []string              `json:"rankingRules,omitempty"`
+		StopWords            *[]string             `json:"stopWords,omitempty"`
+		Synonyms             *map[string][]string  `json:"synonyms,omitempty"`
+		TypoTolerance        *TypoTolerance        `json:"typoTolerance,omitempty"`
+		DistinctAttribute    string                `json:"distinctAttribute,omitempty"`
+		Faceting             *FacetingSettings     `json:"faceting,omitempty"`
+		Pagination           *PaginationSettings   `json:"pagination,omitempty"`
+		LocalizedAttributes  []LocalizedAttributes `json:"localizedAttributes,omitempty"`
 	}
 	var stopWords *[]string
 	if s.StopWords != nil {
@@ -168,6 +175,7 @@ func (s IndexSettings) MarshalJSON() ([]byte, error) {
 		DistinctAttribute:    s.DistinctAttribute,
 		Faceting:             s.Faceting,
 		Pagination:           s.Pagination,
+		LocalizedAttributes:  s.LocalizedAttributes,
 	})
 }
 

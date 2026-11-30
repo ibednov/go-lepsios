@@ -27,7 +27,7 @@ use (
 	./log
 	./mailer
 	./mcpx
-	./meilisearch
+
 	./migrate
 	./money
 	./ocr-receipts
