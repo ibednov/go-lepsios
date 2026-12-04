@@ -17,6 +17,7 @@ var (
 		"wildberries.ru",
 		"wildberries.by",
 		"wb.ru",
+		"shop.by",
 	}
 )
 

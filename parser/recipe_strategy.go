@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ibednov/go-lepsios/browser"
 	"github.com/ibednov/go-lepsios/currency"
 	"github.com/ibednov/go-lepsios/parser/fetchretry"
 	"github.com/ibednov/go-lepsios/parser/recipe"
@@ -20,6 +21,12 @@ type RecipeStrategy struct {
 	cfg    recipe.Config
 	path   *regexp.Regexp
 	client *http.Client
+	pages  browser.PageFetcher
+}
+
+// SetPages enables 468→FetchInPage fallback (same sidecar path as Ozon/WB).
+func (s *RecipeStrategy) SetPages(pages browser.PageFetcher) {
+	s.pages = pages
 }
 
 func NewRecipeStrategy(cfg recipe.Config) (*RecipeStrategy, error) {
@@ -150,7 +157,7 @@ func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Sn
 		if err != nil {
 			return recipe.Snapshot{}, err
 		}
-		body, err := s.fetchURL(ctx, apiURL, "application/json")
+		body, err := s.fetchURL(ctx, pageURL, apiURL, "application/json")
 		if err == nil {
 			snap := recipe.ExtractAPI(body, s.cfg, id)
 			if strings.TrimSpace(snap.Title) != "" {
@@ -166,7 +173,7 @@ func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Sn
 		}
 		// fall through to HTML
 	}
-	body, err := s.fetchURL(ctx, pageURL, "text/html,application/xhtml+xml")
+	body, err := s.fetchURL(ctx, pageURL, pageURL, "text/html,application/xhtml+xml")
 	if err != nil {
 		return recipe.Snapshot{}, err
 	}
@@ -332,7 +339,7 @@ func lastSegmentKey(path string, rejectRoots, stripSuffixes []string) string {
 	return last
 }
 
-func (s *RecipeStrategy) fetchURL(ctx context.Context, targetURL, accept string) (string, error) {
+func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
 	ua := s.cfg.UserAgent
 	if ua == "" {
 		ua = "Mozilla/5.0 (compatible; Parser/1.0)"
@@ -370,6 +377,30 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, targetURL, accept string)
 				continue
 			}
 			return "", last
+		}
+		if resp.StatusCode == 468 && s.pages != nil {
+			warm := strings.TrimSpace(warmupURL)
+			if warm == "" {
+				warm = targetURL
+			}
+			snap, err := s.pages.FetchInPage(ctx, warm, targetURL)
+			if err != nil {
+				return "", err
+			}
+			if snap.Status == 468 {
+				return "", &fetchretry.HTTPStatusError{StatusCode: 468}
+			}
+			wantJSON := strings.Contains(strings.ToLower(accept), "json")
+			if wantJSON && len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
+				return string(snap.Body), nil
+			}
+			if len(snap.HTML) > 0 && !browser.LooksLikeChallenge(string(snap.HTML)) {
+				return string(snap.HTML), nil
+			}
+			if len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
+				return string(snap.Body), nil
+			}
+			return "", &fetchretry.HTTPStatusError{StatusCode: 468}
 		}
 		if resp.StatusCode >= 400 {
 			return "", &fetchretry.HTTPStatusError{StatusCode: resp.StatusCode}

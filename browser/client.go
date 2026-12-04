@@ -337,6 +337,9 @@ func LooksLikeChallenge(html string) bool {
 	return strings.Contains(html, "Antibot Challenge") ||
 		strings.Contains(html, "challengeURL") ||
 		strings.Contains(html, "ozon-antibot") ||
+		strings.Contains(html, "SafeLineChallenge") ||
+		strings.Contains(html, "/.safeline/") ||
+		strings.Contains(html, "waf.chaitin.com/challenge") ||
 		(strings.Contains(html, "incidentId") && !strings.Contains(html, "widgetStates"))
 }
 

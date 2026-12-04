@@ -42,6 +42,6 @@ Env (aliases `PARSER_BROWSER_*` work too):
 | `BROWSER_HEADLESS` | `true` |
 | `BROWSER_TIMEOUT` | `45s` |
 | `BROWSER_WARMUP` | `8s` |
-| `BROWSER_ALLOWED_HOSTS` | ozon / wildberries / wb |
+| `BROWSER_ALLOWED_HOSTS` | ozon / wildberries / wb / shop.by |
 
 Docker: `browser/Dockerfile` + `browser/docker-compose.yml`. Stable hostname: `lepsios-browser`.

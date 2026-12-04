@@ -1,10 +1,77 @@
 package parser
 
 import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
+	"github.com/ibednov/go-lepsios/browser"
+	"github.com/ibednov/go-lepsios/parser/fetchretry"
 	"github.com/ibednov/go-lepsios/parser/recipe"
 )
+
+type stubRecipePages struct {
+	html string
+}
+
+func (s stubRecipePages) FetchInPage(context.Context, string, string) (browser.PageSnapshot, error) {
+	return browser.PageSnapshot{HTML: []byte(s.html), Status: 200}, nil
+}
+
+func TestRecipeStrategy468FallsBackToFetchInPage(t *testing.T) {
+	const html = `<html><head>
+<script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Smart box Apple TV 4K","offers":{"@type":"AggregateOffer","lowPrice":590,"priceCurrency":"BYN"}}]}</script>
+</head><body></body></html>`
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(468)
+	}))
+	t.Cleanup(srv.Close)
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewRecipeStrategy(recipe.Config{
+		Version:         1,
+		Code:            "shopby",
+		Hosts:           []string{u.Hostname()},
+		DefaultCurrency: "BYN",
+		Title:           []string{"jsonld_product_name", "og_title"},
+		Price:           []string{"jsonld_offer_price"},
+		Currency:        []string{"default_currency"},
+		NoPrice:         "error",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.client = srv.Client()
+	pageURL := srv.URL + "/product/x"
+
+	_, err = s.ParseCard(context.Background(), pageURL)
+	if err == nil {
+		t.Fatal("expected 468 without pages")
+	}
+	var st *fetchretry.HTTPStatusError
+	if !errors.As(err, &st) || st.StatusCode != 468 {
+		t.Fatalf("want HTTP 468, got %v", err)
+	}
+
+	s.SetPages(stubRecipePages{html: html})
+	got, err := s.ParseCard(context.Background(), pageURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Smart box Apple TV 4K" {
+		t.Fatalf("title=%q", got.Title)
+	}
+	if got.Price == nil || *got.Price != 590 {
+		t.Fatalf("price=%v", got.Price)
+	}
+}
 
 func TestRecipeStrategiesFromConfig(t *testing.T) {
 	cfgs := []recipe.Config{

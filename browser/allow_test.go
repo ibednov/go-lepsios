@@ -15,6 +15,8 @@ func TestCheckAllowedURL(t *testing.T) {
 		{"https://www.ozon.ru/product/x-1/", false},
 		{"https://www.wildberries.ru/catalog/1/detail.aspx", false},
 		{"https://card.wb.ru/cards/v4/detail", false},
+		{"https://shop.by/x/", false},
+		{"https://www.shop.by/product/x", false},
 		{"https://example.com/", true},
 		{"https://127.0.0.1/x", true},
 		{"file:///etc/passwd", true},
@@ -57,6 +59,9 @@ func TestLooksLikeChallengeAndReady(t *testing.T) {
 	}
 	if !LooksLikeChallenge(`{"incidentId":"x","challengeURL":"/c"}`) {
 		t.Fatal("challenge json")
+	}
+	if !LooksLikeChallenge(`<html><script>SafeLineChallenge("x")</script></html>`) {
+		t.Fatal("safeline challenge")
 	}
 	ready := `{"widgetStates":{"webProductHeading":"{}"}}`
 	if LooksLikeChallenge(ready) || !LooksLikeReady(ready) {
