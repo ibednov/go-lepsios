@@ -2,7 +2,7 @@
 
 Provider strategies for sending transactional email. The module has no product limits, templates, or audit storage.
 
-`Router` selects a registered `Strategy` by name for each message. `Receipt` contains the provider's accepted message ID where available; acceptance does not guarantee delivery. Existing `SMTP.Send` and `Sender` remain available. SMTP needs a plain text body and does not return a provider ID.
+`Router` selects a registered `Strategy` by name for each message. `Receipt` contains the provider's accepted message ID where available; acceptance does not guarantee delivery. Existing `SMTP.Send` and `Sender` remain available. SMTP needs a plain text body and does not return a provider ID. `Log` accepts without delivery (dev).
 
 ```go
 resend, err := mailer.NewResend(mailer.ResendConfig{
