@@ -19,6 +19,7 @@ Multi-module Go infrastructure library for Alepsios backend services.
 | `auth` | `github.com/ibednov/go-lepsios/auth` | Authentication mechanisms, sessions, and product-neutral recovery-link orchestration (`auth/recovery`) |
 | `redis` | `github.com/ibednov/go-lepsios/redis` | Redis client from small Config |
 | `migrate` | `github.com/ibednov/go-lepsios/migrate` | Pre-migrate `pg_dump` backup via `files.Adapter` |
+| `retention` | `github.com/ibednov/go-lepsios/retention` | Batched deletion of old rows; days from env, no hardcoded tables |
 | `apperr` | `github.com/ibednov/go-lepsios/apperr` | Structured app error + HTTP mapper hook |
 | `audit` | `github.com/ibednov/go-lepsios/audit` | Actor-action audit log (`who did what`) |
 | `analytics` | `github.com/ibednov/go-lepsios/analytics` | Umami HTTP event tracker (async queue; no-op if unset) |

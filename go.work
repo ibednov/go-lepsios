@@ -35,6 +35,7 @@ use (
 	./productmatch
 	./rate_limit
 	./redis
+	./retention
 	./search
 	./crawler
 	./parser
