@@ -2,6 +2,7 @@ go 1.26.0
 
 use (
 	./ai
+	./analytics
 	./apperr
 	./audit
 	./auth
@@ -38,6 +39,7 @@ use (
 	./crawler
 	./parser
 	./telegram
+	./telemetry
 	./ws
 )
 
