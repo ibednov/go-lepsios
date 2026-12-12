@@ -21,6 +21,8 @@ Multi-module Go infrastructure library for Alepsios backend services.
 | `migrate` | `github.com/ibednov/go-lepsios/migrate` | Pre-migrate `pg_dump` backup via `files.Adapter` |
 | `apperr` | `github.com/ibednov/go-lepsios/apperr` | Structured app error + HTTP mapper hook |
 | `audit` | `github.com/ibednov/go-lepsios/audit` | Actor-action audit log (`who did what`) |
+| `analytics` | `github.com/ibednov/go-lepsios/analytics` | Umami HTTP event tracker (async queue; no-op if unset) |
+| `telemetry` | `github.com/ibednov/go-lepsios/telemetry` | GlitchTip/Sentry errors, panics, traces (no-op if unset) |
 | `billing` | `github.com/ibednov/go-lepsios/billing` | Payment intents, strategies (`admin_confirm`), subscription/purchase/entitlements |
 | `browser` | `github.com/ibednov/go-lepsios/browser` | Headless Chromium sidecar (fetch-in-page / capture-json over internal HTTP) |
 | `featureflags` | `github.com/ibednov/go-lepsios/featureflags` | Per-subject flag key helpers (normalize/merge) |
