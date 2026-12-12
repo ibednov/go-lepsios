@@ -25,7 +25,9 @@ Multi-module Go infrastructure library for Alepsios backend services.
 | `analytics` | `github.com/ibednov/go-lepsios/analytics` | Umami HTTP event tracker (async queue; no-op if unset) |
 | `telemetry` | `github.com/ibednov/go-lepsios/telemetry` | GlitchTip/Sentry errors, panics, traces (no-op if unset) |
 | `billing` | `github.com/ibednov/go-lepsios/billing` | Payment intents, strategies (`admin_confirm`), subscription/purchase/entitlements |
-| `browser` | `github.com/ibednov/go-lepsios/browser` | Headless Chromium sidecar (fetch-in-page / capture-json over internal HTTP) |
+| `browser` | `github.com/ibednov/go-lepsios/browser` | Headless Chromium sidecar (fetch-in-page / capture-json over internal HTTP); implements `fetch.Fetcher` |
+| `fetch` | `github.com/ibednov/go-lepsios/fetch` | Shared page-fetch contract (`Fetcher`: status, final URL, HTML, headers) |
+| `scrapling` | `github.com/ibednov/go-lepsios/scrapling` | scrapling-fetch sidecar client (`POST /fetch`; http/stealth/dynamic) |
 | `featureflags` | `github.com/ibednov/go-lepsios/featureflags` | Per-subject flag key helpers (normalize/merge) |
 | `chat` | `github.com/ibednov/go-lepsios/chat` | Chat rooms, members, soft-deletable messages |
 | `centrifugo` | `github.com/ibednov/go-lepsios/centrifugo` | Centrifugo HTTP API publisher client |
