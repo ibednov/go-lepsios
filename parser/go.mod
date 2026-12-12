@@ -23,6 +23,7 @@ require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/deckarep/golang-set/v2 v2.8.0 // indirect
 	github.com/go-stack/stack v1.8.1 // indirect
+	github.com/ibednov/go-lepsios/fetch v0.0.0 // indirect
 	github.com/klauspost/compress v1.18.2 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -40,5 +41,6 @@ require (
 replace (
 	github.com/ibednov/go-lepsios/browser => ../browser
 	github.com/ibednov/go-lepsios/currency => ../currency
+	github.com/ibednov/go-lepsios/fetch => ../fetch
 	github.com/ibednov/go-lepsios/log => ../log
 )

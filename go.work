@@ -18,6 +18,7 @@ use (
 	./db
 	./exchange
 	./featureflags
+	./fetch
 	./files
 	./geoip
 	./httpx
@@ -36,6 +37,7 @@ use (
 	./rate_limit
 	./redis
 	./retention
+	./scrapling
 	./search
 	./crawler
 	./parser

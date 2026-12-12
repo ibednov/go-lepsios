@@ -25,6 +25,10 @@ remote := browser.NewRemote(os.Getenv("PARSER_BROWSER_URL"), os.Getenv("PARSER_B
 snap, err := remote.FetchInPage(ctx, warmupURL, requestURL)
 ```
 
+`RemoteClient`, `Client`, and `Gate` implement `github.com/ibednov/go-lepsios/fetch.Fetcher`
+via `Fetch(ctx, url)` (`FetchInPage(url, url)`). Switch this sidecar and
+`scrapling` by config; see the `fetch` module README.
+
 Do not import `Client` into an Alpine/API image. Use `RemoteClient`.
 
 ## Run
