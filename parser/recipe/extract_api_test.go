@@ -71,3 +71,38 @@ func TestExtractAPINestedItem(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestExtractAPIOzonWidgetStates(t *testing.T) {
+	// widgetStates values are JSON strings; keys are webPrice-…
+	body := `{"widgetStates":{"webPrice-123-x":"{\"cardPrice\":\"91,48 BYN\",\"price\":\"100 BYN\"}","webProductHeading-1":"{\"title\":\"Eltex hub\"}","webGallery-1":"{\"coverImage\":\"https://cdn/x.jpg\"}"}}`
+	cfg := Config{
+		Code: "ozon", Hosts: []string{"ozon.by"},
+		APITitlePaths:   []string{"widgetStates.~webProductHeading.title"},
+		APIPricePaths:   []string{"widgetStates.~webPrice.cardPrice", "widgetStates.~webPrice.price"},
+		APIImagePaths:   []string{"widgetStates.~webGallery.coverImage"},
+		DefaultCurrency: "BYN",
+	}
+	s := ExtractAPI(body, cfg, "")
+	if s.Title != "Eltex hub" || !s.HasPrice || s.Price < 91.4 || s.Price > 91.5 {
+		t.Fatalf("%+v", s)
+	}
+	if s.Currency != "BYN" || s.ImageURL != "https://cdn/x.jpg" {
+		t.Fatalf("cur/img %+v", s)
+	}
+}
+
+func TestExtractAPIPriceAddPaths(t *testing.T) {
+	body := `{"products":[{"name":"Tea","sizes":[{"price":{"product":3993,"logistics":589}}]}]}`
+	cfg := Config{
+		Code: "wb", Hosts: []string{"wildberries.by"},
+		APITitlePaths:    []string{"products.0.name"},
+		APIPricePaths:    []string{"products.0.sizes.0.price.product"},
+		APIPriceAddPaths: []string{"products.0.sizes.0.price.logistics"},
+		APIPriceDivideBy: 100,
+		DefaultCurrency:  "BYN",
+	}
+	s := ExtractAPI(body, cfg, "1")
+	if s.Title != "Tea" || s.Price != 45.82 {
+		t.Fatalf("%+v", s)
+	}
+}

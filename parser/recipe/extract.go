@@ -429,15 +429,32 @@ func nextDataLookupPrice(htmlBody string, cfg Config) (float64, bool) {
 }
 
 // walkJSON path like a.b.0.c (dot + numeric indices).
+// ~name on a map: first key equal to name or name-* (ozon widgetStates).
+// JSON string values are unmarshaled when more path parts remain.
 func walkJSON(v any, path string) any {
 	cur := v
-	for _, part := range strings.Split(path, ".") {
+	parts := strings.Split(path, ".")
+	for i, part := range parts {
 		if part == "" || cur == nil {
 			return nil
 		}
+		// ponytail: nested JSON string (widgetStates values) → object before descend
+		if s, ok := cur.(string); ok && i < len(parts) {
+			var nested any
+			if err := json.Unmarshal([]byte(s), &nested); err == nil {
+				cur = nested
+			} else {
+				return nil
+			}
+		}
 		switch node := cur.(type) {
 		case map[string]any:
-			cur = node[part]
+			if strings.HasPrefix(part, "~") {
+				prefix := part[1:]
+				cur = mapKeyByPrefix(node, prefix)
+			} else {
+				cur = node[part]
+			}
 		case []any:
 			idx, err := strconv.Atoi(part)
 			if err != nil || idx < 0 || idx >= len(node) {
@@ -449,6 +466,26 @@ func walkJSON(v any, path string) any {
 		}
 	}
 	return cur
+}
+
+func mapKeyByPrefix(m map[string]any, name string) any {
+	if name == "" {
+		return nil
+	}
+	if v, ok := m[name]; ok {
+		return v
+	}
+	want := name + "-"
+	for k, v := range m {
+		if k == name || strings.HasPrefix(k, want) {
+			return v
+		}
+		// widgetStates key shape: webPrice-xyz → name before first '-'
+		if i := strings.IndexByte(k, '-'); i > 0 && k[:i] == name {
+			return v
+		}
+	}
+	return nil
 }
 
 

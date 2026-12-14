@@ -160,50 +160,147 @@ func (s *RecipeStrategy) ParseProductImageURL(ctx context.Context, normalizedURL
 
 func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Snapshot, error) {
 	id := s.pathProductID(pageURL)
-	if tpl := strings.TrimSpace(s.cfg.APIURLTemplate); tpl != "" {
-		apiURL, err := s.buildAPIURL(pageURL, id)
+	templates := s.apiTemplates()
+	var apiSnap recipe.Snapshot
+	var apiOK bool
+	var lastErr error
+	for _, tpl := range templates {
+		apiURL, err := s.expandURLTemplate(tpl, pageURL, id)
 		if err != nil {
-			return recipe.Snapshot{}, err
+			lastErr = err
+			continue
 		}
 		body, err := s.fetchURL(ctx, pageURL, apiURL, "application/json")
-		if err == nil {
-			snap := recipe.ExtractAPI(body, s.cfg, id)
-			if strings.TrimSpace(snap.Title) != "" {
-				return snap, nil
-			}
-			err = fmt.Errorf("api extract empty")
+		if err != nil {
+			lastErr = err
+			continue
 		}
-		if !s.cfg.APIHTMLFallback {
-			if err != nil {
-				return recipe.Snapshot{}, err
-			}
-			return recipe.Snapshot{}, fmt.Errorf("api extract empty")
+		snap := recipe.ExtractAPI(body, s.cfg, id)
+		if strings.TrimSpace(snap.Title) == "" {
+			lastErr = fmt.Errorf("api extract empty")
+			continue
 		}
-		// fall through to HTML
+		apiSnap, apiOK = snap, true
+		if snap.HasPrice && snap.Price > 0 {
+			break
+		}
+		// keep first titled snap; try next template for better price
+	}
+	if apiOK && s.cfg.APIHTMLRefine {
+		if htmlBody, err := s.fetchURL(ctx, pageURL, pageURL, "text/html,application/xhtml+xml"); err == nil {
+			apiSnap = mergeHTMLRefine(apiSnap, recipe.ExtractPage(htmlBody, s.cfg, id))
+		}
+		return apiSnap, nil
+	}
+	if apiOK {
+		return apiSnap, nil
+	}
+	if len(templates) > 0 && !s.cfg.APIHTMLFallback {
+		if lastErr != nil {
+			return recipe.Snapshot{}, lastErr
+		}
+		return recipe.Snapshot{}, fmt.Errorf("api extract empty")
 	}
 	body, err := s.fetchURL(ctx, pageURL, pageURL, "text/html,application/xhtml+xml")
 	if err != nil {
+		if lastErr != nil {
+			return recipe.Snapshot{}, lastErr
+		}
 		return recipe.Snapshot{}, err
 	}
 	return recipe.ExtractPage(body, s.cfg, id), nil
 }
 
-func (s *RecipeStrategy) buildAPIURL(pageURL, id string) (string, error) {
-	if id == "" && strings.Contains(s.cfg.APIURLTemplate, "{id}") {
+func mergeHTMLRefine(api, html recipe.Snapshot) recipe.Snapshot {
+	out := api
+	if html.HasPrice && html.Price > 0 {
+		// ponytail: site final (WB) beats JSON product(+logistics)
+		out.Price = html.Price
+		out.HasPrice = true
+		if html.Currency != "" {
+			out.Currency = html.Currency
+		}
+	}
+	if strings.TrimSpace(out.Title) == "" {
+		out.Title = html.Title
+	}
+	if strings.TrimSpace(out.ImageURL) == "" {
+		out.ImageURL = html.ImageURL
+	}
+	if out.Currency == "" {
+		out.Currency = html.Currency
+	}
+	return out
+}
+
+func (s *RecipeStrategy) apiTemplates() []string {
+	if len(s.cfg.APIURLTemplates) > 0 {
+		out := make([]string, 0, len(s.cfg.APIURLTemplates))
+		for _, t := range s.cfg.APIURLTemplates {
+			if strings.TrimSpace(t) != "" {
+				out = append(out, t)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	if t := strings.TrimSpace(s.cfg.APIURLTemplate); t != "" {
+		return []string{t}
+	}
+	return nil
+}
+
+func (s *RecipeStrategy) expandURLTemplate(tpl, pageURL, id string) (string, error) {
+	if id == "" && strings.Contains(tpl, "{id}") {
 		return "", fmt.Errorf("missing path id for api url")
 	}
 	u, err := url.Parse(pageURL)
 	if err != nil {
 		return "", err
 	}
-	host := strings.ToLower(u.Hostname())
-	host = strings.TrimPrefix(host, "www.")
-	out := s.cfg.APIURLTemplate
+	hostFull := strings.ToLower(u.Hostname())
+	host := strings.TrimPrefix(hostFull, "www.")
+	scheme := u.Scheme
+	if scheme == "" {
+		scheme = "https"
+	}
+	path := u.Path
+	if path == "" {
+		path = "/"
+	}
+	if !strings.HasSuffix(path, "/") && (strings.Contains(tpl, "{path}") || strings.Contains(tpl, "{path_q}")) {
+		// ozon composer wants trailing slash
+		path += "/"
+	}
+	tld := "by"
+	curr := "byn"
+	if strings.HasSuffix(host, ".ru") {
+		tld, curr = "ru", "rub"
+	} else if strings.HasSuffix(host, ".kz") {
+		tld, curr = "kz", "kzt"
+	}
+	origin := scheme + "://www." + host
+	if strings.HasPrefix(hostFull, "www.") {
+		origin = scheme + "://" + hostFull
+	}
+	out := tpl
 	out = strings.ReplaceAll(out, "{id}", url.PathEscape(id))
 	out = strings.ReplaceAll(out, "{page_host}", host)
-	// query escape for id in query string templates that used PathEscape wrongly —
-	// steam uses appids= in query; PathEscape is fine for digits
+	out = strings.ReplaceAll(out, "{path}", path)
+	out = strings.ReplaceAll(out, "{path_q}", url.QueryEscape(path))
+	out = strings.ReplaceAll(out, "{tld}", tld)
+	out = strings.ReplaceAll(out, "{curr}", curr)
+	out = strings.ReplaceAll(out, "{origin}", origin)
 	return out, nil
+}
+
+func (s *RecipeStrategy) buildAPIURL(pageURL, id string) (string, error) {
+	tpls := s.apiTemplates()
+	if len(tpls) == 0 {
+		return "", fmt.Errorf("no api url template")
+	}
+	return s.expandURLTemplate(tpls[0], pageURL, id)
 }
 
 func (s *RecipeStrategy) validateURL(raw string) error {
@@ -290,6 +387,15 @@ func (s *RecipeStrategy) currencyForURL(pageURL, extracted string) string {
 	return "BYN"
 }
 
+func (s *RecipeStrategy) needsPathID() bool {
+	for _, t := range s.apiTemplates() {
+		if strings.Contains(t, "{id}") {
+			return true
+		}
+	}
+	return strings.Contains(s.cfg.APIURLTemplate, "{id}")
+}
+
 func (s *RecipeStrategy) pathProductID(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -303,7 +409,7 @@ func (s *RecipeStrategy) pathProductID(raw string) string {
 		// still try group 1 if path matches and PathIDGroup unset but {id} needed
 		if s.path != nil {
 			m := s.path.FindStringSubmatch(u.Path)
-			if len(m) >= 2 && s.cfg.PathIDGroup == 0 && strings.Contains(s.cfg.APIURLTemplate, "{id}") {
+			if len(m) >= 2 && s.cfg.PathIDGroup == 0 && s.needsPathID() {
 				return m[1]
 			}
 			if m != nil && s.cfg.PathIDGroup > 0 && s.cfg.PathIDGroup < len(m) {
@@ -347,6 +453,24 @@ func lastSegmentKey(path string, rejectRoots, stripSuffixes []string) string {
 	return last
 }
 
+func (s *RecipeStrategy) requestHeaders(pageURL, accept string) map[string]string {
+	h := map[string]string{"Accept": accept}
+	if ua := strings.TrimSpace(s.cfg.UserAgent); ua != "" {
+		h["User-Agent"] = ua
+	}
+	if al := strings.TrimSpace(s.cfg.AcceptLanguage); al != "" {
+		h["Accept-Language"] = al
+	}
+	for k, v := range s.cfg.APIHeaders {
+		if exp, err := s.expandURLTemplate(v, pageURL, s.pathProductID(pageURL)); err == nil {
+			h[k] = exp
+		} else {
+			h[k] = v
+		}
+	}
+	return h
+}
+
 func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
 	if s.fetcher != nil {
 		return s.fetchViaFetcher(ctx, warmupURL, targetURL, accept)
@@ -355,6 +479,7 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 	if ua == "" {
 		ua = "Mozilla/5.0 (compatible; Parser/1.0)"
 	}
+	headers := s.requestHeaders(warmupURL, accept)
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
@@ -362,9 +487,8 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 			return "", err
 		}
 		req.Header.Set("User-Agent", ua)
-		req.Header.Set("Accept", accept)
-		if al := strings.TrimSpace(s.cfg.AcceptLanguage); al != "" {
-			req.Header.Set("Accept-Language", al)
+		for k, v := range headers {
+			req.Header.Set(k, v)
 		}
 		resp, err := s.client.Do(req)
 		if err != nil {
@@ -398,11 +522,24 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 	return "", fmt.Errorf("fetch failed")
 }
 
-// fetchViaFetcher: scrapling/browser transport. Accept is best-effort (Fetcher has no headers).
+// RequestFetcher is optional: scrapling JSON + custom headers.
+type RequestFetcher interface {
+	FetchRequest(ctx context.Context, rawURL string, headers map[string]string, preferJSON bool) (fetch.Result, error)
+}
+
+// fetchViaFetcher: scrapling/browser transport.
 func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
+	headers := s.requestHeaders(warmupURL, accept)
+	preferJSON := strings.Contains(strings.ToLower(accept), "json")
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
-		res, err := s.fetcher.Fetch(ctx, targetURL)
+		var res fetch.Result
+		var err error
+		if rf, ok := s.fetcher.(RequestFetcher); ok {
+			res, err = rf.FetchRequest(ctx, targetURL, headers, preferJSON)
+		} else {
+			res, err = s.fetcher.Fetch(ctx, targetURL)
+		}
 		if err != nil {
 			last = err
 			if fetchretry.Retryable(err) && attempt < 2 {

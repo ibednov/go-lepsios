@@ -49,21 +49,31 @@ type Config struct {
 	NextDataImagePath       string   `json:"next_data_image_path,omitempty"`
 	AcceptLanguage          string   `json:"accept_language,omitempty"`
 	// --- api_json ---
-	// APIURLTemplate: {id}, {page_host} (hostname without www). Empty = HTML-only.
+	// APIURLTemplate: {id}, {page_host}, {path}, {path_q}, {tld}, {curr}, {origin}. Empty = HTML-only.
 	APIURLTemplate string `json:"api_url_template,omitempty"`
+	// APIURLTemplates: try in order until title+price; overrides single template when non-empty.
+	APIURLTemplates []string `json:"api_url_templates,omitempty"`
 	// PathKeyMode: ""|"group" = PathIDGroup; "last_segment" = last-segment key.
 	PathKeyMode       string   `json:"path_key_mode,omitempty"`
 	RejectPathRoots   []string `json:"reject_path_roots,omitempty"`
 	StripPathSuffixes []string `json:"strip_path_suffixes,omitempty"`
 	// JSON paths; {id} substituted. First hit wins per field.
-	APITitlePaths     []string `json:"api_title_paths,omitempty"`
-	APIPricePaths     []string `json:"api_price_paths,omitempty"`
-	APICurrencyPaths  []string `json:"api_currency_paths,omitempty"`
-	APIImagePaths     []string `json:"api_image_paths,omitempty"`
-	APIFreePath       string   `json:"api_free_path,omitempty"` // bool → price 0 OK
-	APIRequireTrue    string   `json:"api_require_true,omitempty"`
-	APIPriceDivideBy  float64  `json:"api_price_divide_by,omitempty"` // e.g. 100 steam cents
-	APIHTMLFallback   bool     `json:"api_html_fallback,omitempty"`
+	// Dot path: a.b.0.c ; map key prefix: ~webPrice (first key webPrice / webPrice-*);
+	// nested JSON string values are auto-unmarshaled when walking further.
+	APITitlePaths    []string `json:"api_title_paths,omitempty"`
+	APIPricePaths    []string `json:"api_price_paths,omitempty"`
+	// APIPriceAddPaths: added to the first successful price path before divide (e.g. logistics).
+	APIPriceAddPaths  []string          `json:"api_price_add_paths,omitempty"`
+	APICurrencyPaths  []string          `json:"api_currency_paths,omitempty"`
+	APIImagePaths     []string          `json:"api_image_paths,omitempty"`
+	APIFreePath       string            `json:"api_free_path,omitempty"` // bool → price 0 OK
+	APIRequireTrue    string            `json:"api_require_true,omitempty"`
+	APIPriceDivideBy  float64           `json:"api_price_divide_by,omitempty"` // e.g. 100 steam cents
+	APIHTMLFallback   bool              `json:"api_html_fallback,omitempty"`
+	// APIHTMLRefine: after API hit, still fetch product HTML; HTML price wins when present.
+	APIHTMLRefine bool `json:"api_html_refine,omitempty"`
+	// APIHeaders: optional request headers; values expand {origin}/{page_host}/{tld}/{curr}.
+	APIHeaders         map[string]string `json:"api_headers,omitempty"`
 	CurrencyByPageHost map[string]string `json:"currency_by_page_host,omitempty"`
 	UserAgent          string            `json:"user_agent,omitempty"`
 	DefaultCurrency    string            `json:"default_currency,omitempty"`

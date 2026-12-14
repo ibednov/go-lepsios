@@ -37,15 +37,22 @@ func ExtractAPI(body string, cfg Config, id string) Snapshot {
 			div = 1
 		}
 		for _, path := range cfg.APIPricePaths {
-			if p, ok := asFloat(walkJSON(root, substID(path, id))); ok {
-				p = p / div
-				if p > 0 || div != 1 {
-					// cents→units may still be 0; only accept >0 unless free handled above
-					if p > 0 {
-						out.Price = p
-						out.HasPrice = true
-						break
+			raw := walkJSON(root, substID(path, id))
+			if p, ok := asFloat(raw); ok {
+				// ponytail: product+logistics (WB) — add only positive siblings
+				for _, ap := range cfg.APIPriceAddPaths {
+					if a, ok := asFloat(walkJSON(root, substID(ap, id))); ok && a > 0 {
+						p += a
 					}
+				}
+				p = p / div
+				if p > 0 {
+					out.Price = p
+					out.HasPrice = true
+					if out.Currency == "" {
+						out.Currency = currencyFromMoneyText(asString(raw))
+					}
+					break
 				}
 			}
 		}
@@ -105,19 +112,46 @@ func asFloat(v any) (float64, bool) {
 		f, err := x.Float64()
 		return f, err == nil
 	case string:
-		s := strings.ReplaceAll(strings.TrimSpace(x), " ", "")
+		s := strings.TrimSpace(x)
+		if s == "" {
+			return 0, false
+		}
+		// "91,48 BYN" / thin spaces
+		s = strings.ReplaceAll(s, "\u2009", "")
+		s = strings.ReplaceAll(s, "\u00a0", "")
+		s = strings.ReplaceAll(s, " ", "")
+		for _, suf := range []string{"BYN", "б.", "Br", "RUB", "₽", "руб.", "р.", "KZT", "₸", "USD", "$", "EUR", "€"} {
+			s = strings.TrimSuffix(s, suf)
+		}
 		s = strings.ReplaceAll(s, ",", ".")
 		if s == "" {
 			return 0, false
 		}
 		f, err := strconv.ParseFloat(s, 64)
-		return f, err == nil
+		return f, err == nil && f > 0
 	case int:
 		return float64(x), true
 	case int64:
 		return float64(x), true
 	default:
 		return 0, false
+	}
+}
+
+func currencyFromMoneyText(raw string) string {
+	switch {
+	case strings.Contains(raw, "₽"), strings.Contains(raw, "руб"), strings.Contains(raw, "р."):
+		return "RUB"
+	case strings.Contains(raw, "₸"):
+		return "KZT"
+	case strings.Contains(raw, "BYN"), strings.Contains(raw, "б."), strings.Contains(raw, "Br"):
+		return "BYN"
+	case strings.Contains(raw, "$"), strings.Contains(strings.ToUpper(raw), "USD"):
+		return "USD"
+	case strings.Contains(raw, "€"), strings.Contains(strings.ToUpper(raw), "EUR"):
+		return "EUR"
+	default:
+		return ""
 	}
 }
 
