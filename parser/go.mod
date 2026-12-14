@@ -7,6 +7,7 @@ require (
 	github.com/bogdanfinn/tls-client v1.16.0
 	github.com/ibednov/go-lepsios/browser v0.1.1
 	github.com/ibednov/go-lepsios/currency v0.3.0
+	github.com/ibednov/go-lepsios/fetch v0.1.0
 	github.com/ibednov/go-lepsios/log v0.1.1
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/text v0.32.0
@@ -23,7 +24,6 @@ require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/deckarep/golang-set/v2 v2.8.0 // indirect
 	github.com/go-stack/stack v1.8.1 // indirect
-	github.com/ibednov/go-lepsios/fetch v0.1.0 // indirect
 	github.com/klauspost/compress v1.18.2 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -41,5 +41,6 @@ require (
 replace (
 	github.com/ibednov/go-lepsios/browser => ../browser
 	github.com/ibednov/go-lepsios/currency => ../currency
+	github.com/ibednov/go-lepsios/fetch => ../fetch
 	github.com/ibednov/go-lepsios/log => ../log
 )

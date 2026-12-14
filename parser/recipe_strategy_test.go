@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ibednov/go-lepsios/browser"
+	"github.com/ibednov/go-lepsios/fetch"
 	"github.com/ibednov/go-lepsios/parser/fetchretry"
 	"github.com/ibednov/go-lepsios/parser/recipe"
 )
@@ -19,6 +20,52 @@ type stubRecipePages struct {
 
 func (s stubRecipePages) FetchInPage(context.Context, string, string) (browser.PageSnapshot, error) {
 	return browser.PageSnapshot{HTML: []byte(s.html), Status: 200}, nil
+}
+
+type stubRecipeFetcher struct {
+	status int
+	html   string
+	err    error
+}
+
+func (s stubRecipeFetcher) Fetch(context.Context, string) (fetch.Result, error) {
+	if s.err != nil {
+		return fetch.Result{}, s.err
+	}
+	st := s.status
+	if st == 0 {
+		st = 200
+	}
+	return fetch.Result{Status: st, HTML: s.html}, nil
+}
+
+func TestRecipeStrategySetFetcherUsesInjectedTransport(t *testing.T) {
+	t.Parallel()
+	const html = `<html><head>
+<script type="application/ld+json">{"@type":"Product","name":"Via fetcher","offers":{"@type":"Offer","price":12.5,"priceCurrency":"BYN"}}</script>
+</head></html>`
+	s, err := NewRecipeStrategy(recipe.Config{
+		Version: 1, Code: "x", Hosts: []string{"x.example"},
+		DefaultCurrency: "BYN",
+		Title:           []string{"jsonld_product_name"},
+		Price:           []string{"jsonld_offer_price"},
+		Currency:        []string{"default_currency"},
+		NoPrice:         "error",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetFetcher(stubRecipeFetcher{html: html})
+	got, err := s.ParseCard(context.Background(), "https://x.example/p/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Via fetcher" {
+		t.Fatalf("title=%q", got.Title)
+	}
+	if got.Price == nil || *got.Price != 12.5 {
+		t.Fatalf("price=%v", got.Price)
+	}
 }
 
 func TestRecipeStrategy468FallsBackToFetchInPage(t *testing.T) {

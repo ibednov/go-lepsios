@@ -12,16 +12,24 @@ import (
 
 	"github.com/ibednov/go-lepsios/browser"
 	"github.com/ibednov/go-lepsios/currency"
+	"github.com/ibednov/go-lepsios/fetch"
 	"github.com/ibednov/go-lepsios/parser/fetchretry"
 	"github.com/ibednov/go-lepsios/parser/recipe"
 )
 
 // RecipeStrategy is a config-driven Strategy (html_jsonld and/or api_json).
 type RecipeStrategy struct {
-	cfg    recipe.Config
-	path   *regexp.Regexp
-	client *http.Client
-	pages  browser.PageFetcher
+	cfg     recipe.Config
+	path    *regexp.Regexp
+	client  *http.Client
+	fetcher fetch.Fetcher // optional; scrapling/browser — nil = plain http.Client
+	pages   browser.PageFetcher
+}
+
+// SetFetcher replaces plain http GET with an injected transport (scrapling, …).
+// nil restores http.Client. Extract path unchanged.
+func (s *RecipeStrategy) SetFetcher(f fetch.Fetcher) {
+	s.fetcher = f
 }
 
 // SetPages enables 468→FetchInPage fallback (same sidecar path as Ozon/WB).
@@ -340,6 +348,9 @@ func lastSegmentKey(path string, rejectRoots, stripSuffixes []string) string {
 }
 
 func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
+	if s.fetcher != nil {
+		return s.fetchViaFetcher(ctx, warmupURL, targetURL, accept)
+	}
 	ua := s.cfg.UserAgent
 	if ua == "" {
 		ua = "Mozilla/5.0 (compatible; Parser/1.0)"
@@ -370,45 +381,87 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 			last = readErr
 			continue
 		}
-		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
-			last = &fetchretry.HTTPStatusError{StatusCode: resp.StatusCode}
-			if attempt < 2 {
+		body, err := s.finishFetch(ctx, warmupURL, targetURL, accept, resp.StatusCode, string(b))
+		if err != nil {
+			last = err
+			if (resp.StatusCode >= 500 || resp.StatusCode == 429) && attempt < 2 {
 				_ = fetchretry.Wait(ctx, attempt+1, 0)
 				continue
 			}
-			return "", last
+			return "", err
 		}
-		if resp.StatusCode == 468 && s.pages != nil {
-			warm := strings.TrimSpace(warmupURL)
-			if warm == "" {
-				warm = targetURL
-			}
-			snap, err := s.pages.FetchInPage(ctx, warm, targetURL)
-			if err != nil {
-				return "", err
-			}
-			if snap.Status == 468 {
-				return "", &fetchretry.HTTPStatusError{StatusCode: 468}
-			}
-			wantJSON := strings.Contains(strings.ToLower(accept), "json")
-			if wantJSON && len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
-				return string(snap.Body), nil
-			}
-			if len(snap.HTML) > 0 && !browser.LooksLikeChallenge(string(snap.HTML)) {
-				return string(snap.HTML), nil
-			}
-			if len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
-				return string(snap.Body), nil
-			}
-			return "", &fetchretry.HTTPStatusError{StatusCode: 468}
-		}
-		if resp.StatusCode >= 400 {
-			return "", &fetchretry.HTTPStatusError{StatusCode: resp.StatusCode}
-		}
-		return string(b), nil
+		return body, nil
 	}
 	if last != nil {
 		return "", last
 	}
 	return "", fmt.Errorf("fetch failed")
+}
+
+// fetchViaFetcher: scrapling/browser transport. Accept is best-effort (Fetcher has no headers).
+func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
+	var last error
+	for attempt := 0; attempt < 3; attempt++ {
+		res, err := s.fetcher.Fetch(ctx, targetURL)
+		if err != nil {
+			last = err
+			if fetchretry.Retryable(err) && attempt < 2 {
+				_ = fetchretry.Wait(ctx, attempt+1, 0)
+				continue
+			}
+			return "", err
+		}
+		body, err := s.finishFetch(ctx, warmupURL, targetURL, accept, res.Status, res.HTML)
+		if err != nil {
+			last = err
+			if (res.Status >= 500 || res.Status == 429) && attempt < 2 {
+				_ = fetchretry.Wait(ctx, attempt+1, 0)
+				continue
+			}
+			return "", err
+		}
+		return body, nil
+	}
+	if last != nil {
+		return "", last
+	}
+	return "", fmt.Errorf("fetch failed")
+}
+
+func (s *RecipeStrategy) finishFetch(ctx context.Context, warmupURL, targetURL, accept string, status int, body string) (string, error) {
+	if status >= 500 || status == 429 {
+		return "", &fetchretry.HTTPStatusError{StatusCode: status}
+	}
+	if status == 468 && s.pages != nil {
+		warm := strings.TrimSpace(warmupURL)
+		if warm == "" {
+			warm = targetURL
+		}
+		snap, err := s.pages.FetchInPage(ctx, warm, targetURL)
+		if err != nil {
+			return "", err
+		}
+		if snap.Status == 468 {
+			return "", &fetchretry.HTTPStatusError{StatusCode: 468}
+		}
+		wantJSON := strings.Contains(strings.ToLower(accept), "json")
+		if wantJSON && len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
+			return string(snap.Body), nil
+		}
+		if len(snap.HTML) > 0 && !browser.LooksLikeChallenge(string(snap.HTML)) {
+			return string(snap.HTML), nil
+		}
+		if len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
+			return string(snap.Body), nil
+		}
+		return "", &fetchretry.HTTPStatusError{StatusCode: 468}
+	}
+	if status >= 400 {
+		return "", &fetchretry.HTTPStatusError{StatusCode: status}
+	}
+	if browser.LooksLikeChallenge(body) {
+		// ponytail: treat challenge HTML as block even on 200
+		return "", &fetchretry.HTTPStatusError{StatusCode: 403}
+	}
+	return body, nil
 }
