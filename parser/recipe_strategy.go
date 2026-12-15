@@ -422,15 +422,11 @@ func (s *RecipeStrategy) validateURL(raw string) error {
 }
 
 func (s *RecipeStrategy) currencyForURL(pageURL, extracted string) string {
-	if c := strings.TrimSpace(extracted); c != "" {
-		if _, err := currency.Parse(c); err == nil {
-			return c
-		}
-	}
 	u, err := url.Parse(pageURL)
 	if err == nil {
 		host := strings.ToLower(u.Hostname())
 		host = strings.TrimPrefix(host, "www.")
+		// Multi-TLD recipes (detmir.ru/by/kz): host map wins over wrong JSON-LD/API default.
 		if s.cfg.CurrencyByPageHost != nil {
 			if c, ok := s.cfg.CurrencyByPageHost[host]; ok && c != "" {
 				return c
@@ -459,6 +455,11 @@ func (s *RecipeStrategy) currencyForURL(pageURL, extracted string) string {
 		}
 		if strings.HasSuffix(host, ".kz") {
 			return "KZT"
+		}
+	}
+	if c := strings.TrimSpace(extracted); c != "" {
+		if _, err := currency.Parse(c); err == nil {
+			return c
 		}
 	}
 	if s.cfg.DefaultCurrency != "" {
