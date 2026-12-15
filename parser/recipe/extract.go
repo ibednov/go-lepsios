@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"html"
 	"regexp"
@@ -197,6 +198,9 @@ func ExtractPage(htmlBody string, cfg Config, pathID string) Snapshot {
 	if out.ImageURL != "" && cfg.ImageFitUpscale != "" {
 		out.ImageURL = upscaleFitURL(out.ImageURL, cfg.ImageFitUpscale)
 	}
+	if out.ImageURL != "" {
+		out.ImageURL = unwrapImgproxySource(out.ImageURL)
+	}
 	return out
 }
 
@@ -349,6 +353,36 @@ func upscaleFitURL(imageURL, to string) string {
 		if strings.Contains(imageURL, from) {
 			return strings.Replace(imageURL, from, "/fit/"+to+"/", 1)
 		}
+	}
+	return imageURL
+}
+
+// unwrapImgproxySource recovers the original URL from onliner/imgproxy paths
+// that encode the source as path-segment base64 after /f:jpg/ (F2-8).
+func unwrapImgproxySource(imageURL string) string {
+	const marker = "/f:jpg/"
+	idx := strings.Index(imageURL, marker)
+	if idx < 0 {
+		return imageURL
+	}
+	encoded := strings.ReplaceAll(imageURL[idx+len(marker):], "/", "")
+	if encoded == "" {
+		return imageURL
+	}
+	// pad base64
+	if m := len(encoded) % 4; m != 0 {
+		encoded += strings.Repeat("=", 4-m)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(encoded, "="))
+	if err != nil {
+		raw, err = base64.StdEncoding.DecodeString(encoded)
+	}
+	if err != nil {
+		return imageURL
+	}
+	out := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(out, "http://") || strings.HasPrefix(out, "https://") {
+		return out
 	}
 	return imageURL
 }

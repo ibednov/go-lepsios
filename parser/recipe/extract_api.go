@@ -67,7 +67,7 @@ func ExtractAPI(body string, cfg Config, id string) Snapshot {
 
 	for _, path := range cfg.APIImagePaths {
 		if s := asString(walkJSON(root, substID(path, id))); s != "" {
-			out.ImageURL = s
+			out.ImageURL = unwrapImgproxySource(s)
 			break
 		}
 	}
