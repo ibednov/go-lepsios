@@ -200,6 +200,8 @@ func (s *RecipeStrategy) ParseProductImageURL(ctx context.Context, normalizedURL
 }
 
 func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Snapshot, error) {
+	// ozon /t/share → composer needs /product/... path (short composer = empty widgets)
+	pageURL = s.resolveShareURL(ctx, pageURL)
 	id := s.pathProductID(pageURL)
 	templates := s.apiTemplates()
 	var apiSnap recipe.Snapshot
@@ -270,6 +272,43 @@ func mergeHTMLRefine(api, html recipe.Snapshot) recipe.Snapshot {
 	}
 	if out.Currency == "" {
 		out.Currency = html.Currency
+	}
+	return out
+}
+
+// resolveShareURL follows marketplace short links when fetcher is set.
+// Uses FinalURL even on antibot status (403/498) — scrapling still returns landing URL.
+func (s *RecipeStrategy) resolveShareURL(ctx context.Context, pageURL string) string {
+	if s.fetcher == nil {
+		return pageURL
+	}
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return pageURL
+	}
+	path := strings.ToLower(u.Path)
+	// ozon share: /t/AbCd12
+	if !strings.HasPrefix(path, "/t/") {
+		return pageURL
+	}
+	res, err := s.fetcher.Fetch(ctx, pageURL)
+	if err != nil {
+		return pageURL
+	}
+	final := strings.TrimSpace(res.FinalURL)
+	if final == "" || final == pageURL {
+		return pageURL
+	}
+	fu, err := url.Parse(final)
+	if err != nil {
+		return pageURL
+	}
+	// drop tracking query; keep product path
+	fu.RawQuery = ""
+	fu.Fragment = ""
+	out := fu.String()
+	if out == "" {
+		return pageURL
 	}
 	return out
 }
@@ -608,7 +647,7 @@ func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetU
 
 func (s *RecipeStrategy) finishFetch(ctx context.Context, warmupURL, targetURL, accept string, status int, body string) (string, error) {
 	if status >= 500 || status == 429 {
-		return "", &fetchretry.HTTPStatusError{StatusCode: status}
+		return "", &fetchretry.HTTPStatusError{StatusCode: status, URL: targetURL}
 	}
 	if status == 468 && s.pages != nil {
 		warm := strings.TrimSpace(warmupURL)
@@ -620,7 +659,7 @@ func (s *RecipeStrategy) finishFetch(ctx context.Context, warmupURL, targetURL, 
 			return "", err
 		}
 		if snap.Status == 468 {
-			return "", &fetchretry.HTTPStatusError{StatusCode: 468}
+			return "", &fetchretry.HTTPStatusError{StatusCode: 468, URL: targetURL}
 		}
 		wantJSON := strings.Contains(strings.ToLower(accept), "json")
 		if wantJSON && len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
@@ -632,14 +671,14 @@ func (s *RecipeStrategy) finishFetch(ctx context.Context, warmupURL, targetURL, 
 		if len(snap.Body) > 0 && !browser.LooksLikeChallenge(string(snap.Body)) {
 			return string(snap.Body), nil
 		}
-		return "", &fetchretry.HTTPStatusError{StatusCode: 468}
+		return "", &fetchretry.HTTPStatusError{StatusCode: 468, URL: targetURL}
 	}
 	if status >= 400 {
-		return "", &fetchretry.HTTPStatusError{StatusCode: status}
+		return "", &fetchretry.HTTPStatusError{StatusCode: status, URL: targetURL}
 	}
 	if browser.LooksLikeChallenge(body) {
 		// ponytail: treat challenge HTML as block even on 200
-		return "", &fetchretry.HTTPStatusError{StatusCode: 403}
+		return "", &fetchretry.HTTPStatusError{StatusCode: 403, URL: targetURL}
 	}
 	return body, nil
 }

@@ -38,6 +38,7 @@ func LoadConfigsFile(path string) ([]Config, error) {
 }
 
 // Merge overlays extra on base by Code (extra wins). Order: base then new codes from extra.
+// Empty job/fetch/kind on overlay keep base axes (old DB rows pre-axes must not wipe pack).
 func Merge(base []Config, extra ...Config) []Config {
 	idx := map[string]int{}
 	out := make([]Config, 0, len(base)+len(extra))
@@ -49,6 +50,16 @@ func Merge(base []Config, extra ...Config) []Config {
 	for _, c := range extra {
 		code := strings.TrimSpace(c.Code)
 		if i, ok := idx[code]; ok {
+			prev := out[i]
+			if strings.TrimSpace(c.Fetch) == "" {
+				c.Fetch = prev.Fetch
+			}
+			if strings.TrimSpace(c.Job) == "" {
+				c.Job = prev.Job
+			}
+			if strings.TrimSpace(c.Kind) == "" {
+				c.Kind = prev.Kind
+			}
 			out[i] = c
 			continue
 		}

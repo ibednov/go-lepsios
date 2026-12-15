@@ -19,3 +19,30 @@ func TestEffectiveAxes(t *testing.T) {
 		t.Fatal("want fetch validate error")
 	}
 }
+
+func TestMergeKeepsBaseAxesWhenOverlayOmits(t *testing.T) {
+	base := []Config{{
+		Code: "wildberries", Hosts: []string{"wildberries.by"},
+		Fetch: "stealth", Job: JobCard, Kind: KindAPI,
+		APIURLTemplates: []string{"https://x/{id}"},
+	}}
+	extra := Config{
+		Code: "wildberries", Hosts: []string{"wildberries.by", "wildberries.ru"},
+		// no fetch/job/kind — old DB overlay shape
+		APIURLTemplates: []string{"https://y/{id}"},
+	}
+	got := Merge(base, extra)
+	if len(got) != 1 {
+		t.Fatalf("len=%d", len(got))
+	}
+	c := got[0]
+	if c.Fetch != "stealth" || c.Job != JobCard || c.Kind != KindAPI {
+		t.Fatalf("axes wiped: fetch=%q job=%q kind=%q", c.Fetch, c.Job, c.Kind)
+	}
+	if len(c.APIURLTemplates) != 1 || c.APIURLTemplates[0] != "https://y/{id}" {
+		t.Fatalf("templates: %#v", c.APIURLTemplates)
+	}
+	if len(c.Hosts) != 2 {
+		t.Fatalf("hosts: %#v", c.Hosts)
+	}
+}
