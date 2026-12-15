@@ -32,8 +32,10 @@ func TestConfigFromEnv(t *testing.T) {
 
 func TestConfigFromEnvEmpty(t *testing.T) {
 	t.Setenv("SCRAPLING_FETCH_URL", "")
+	t.Setenv("FETCH_SERVICE_URL", "")
 	t.Setenv("SCRAPLING_FETCH_KEY", "")
 	t.Setenv("SCRAPLING_FETCH_API_KEY", "")
+	t.Setenv("FETCH_SERVICE_API_KEY", "")
 	t.Setenv("SCRAPLING_FETCH_TIMEOUT", "")
 	t.Setenv("SCRAPLING_FETCH_MAX_CONCURRENT", "")
 	t.Setenv("SCRAPLING_FETCH_MODE", "")
@@ -45,6 +47,19 @@ func TestConfigFromEnvEmpty(t *testing.T) {
 	c := NewFromEnv()
 	if c.opts.BaseURL != "" || c.opts.Timeout != defaultTimeout || c.sem != nil {
 		t.Fatalf("%+v", c.opts)
+	}
+}
+
+func TestConfigFromEnvFetchServiceAliases(t *testing.T) {
+	t.Setenv("SCRAPLING_FETCH_URL", "")
+	t.Setenv("SCRAPLING_FETCH_KEY", "")
+	t.Setenv("SCRAPLING_FETCH_API_KEY", "")
+	t.Setenv("FETCH_SERVICE_URL", "https://fetch.alias")
+	t.Setenv("FETCH_SERVICE_API_KEY", "alias-key")
+
+	cfg := ConfigFromEnv()
+	if cfg.URL != "https://fetch.alias" || cfg.APIKey != "alias-key" {
+		t.Fatalf("%+v", cfg)
 	}
 }
 

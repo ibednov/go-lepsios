@@ -17,13 +17,18 @@ type Config struct {
 	Mode          string        `envconfig:"SCRAPLING_FETCH_MODE"`
 }
 
-// ConfigFromEnv reads SCRAPLING_FETCH_* keys. Empty URL disables the client
-// until Fetch, which then returns ErrUnavailable.
+// ConfigFromEnv reads SCRAPLING_FETCH_* keys (aliases FETCH_SERVICE_URL /
+// FETCH_SERVICE_API_KEY for older hosts). Empty URL disables the client until
+// Fetch, which then returns ErrUnavailable.
 func ConfigFromEnv() Config {
 	timeout, _ := time.ParseDuration(firstEnv("", "SCRAPLING_FETCH_TIMEOUT"))
 	return Config{
-		URL:           firstEnv("", "SCRAPLING_FETCH_URL"),
-		APIKey:        firstEnv("", "SCRAPLING_FETCH_KEY", "SCRAPLING_FETCH_API_KEY"),
+		URL: firstEnv("", "SCRAPLING_FETCH_URL", "FETCH_SERVICE_URL"),
+		APIKey: firstEnv("",
+			"SCRAPLING_FETCH_KEY",
+			"SCRAPLING_FETCH_API_KEY",
+			"FETCH_SERVICE_API_KEY",
+		),
 		Timeout:       timeout,
 		MaxConcurrent: parseInt(firstEnv("", "SCRAPLING_FETCH_MAX_CONCURRENT"), 0),
 		Mode:          firstEnv("", "SCRAPLING_FETCH_MODE"),
