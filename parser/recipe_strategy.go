@@ -32,9 +32,50 @@ func (s *RecipeStrategy) SetFetcher(f fetch.Fetcher) {
 	s.fetcher = f
 }
 
+// Config returns the recipe (job × fetch × kind).
+func (s *RecipeStrategy) Config() recipe.Config { return s.cfg }
+
 // SetPages enables 468→FetchInPage fallback (same sidecar path as Ozon/WB).
 func (s *RecipeStrategy) SetPages(pages browser.PageFetcher) {
 	s.pages = pages
+}
+
+// FetchFactory builds a transport for recipe.Fetch (stealth|dynamic|browser|http).
+// Return nil to keep plain http.Client. Host typically wraps scrapling/browser.
+type FetchFactory func(mode string) fetch.Fetcher
+
+// ApplyFetchers sets SetFetcher from each recipe's EffectiveFetch via factory.
+func ApplyFetchers(strats []Strategy, factory FetchFactory) {
+	if factory == nil {
+		return
+	}
+	for _, st := range strats {
+		rs, ok := st.(*RecipeStrategy)
+		if !ok {
+			continue
+		}
+		mode := rs.cfg.EffectiveFetch()
+		if mode == "" || mode == "http" {
+			// optional: still allow factory to inject plain fetch.HTTP
+			if f := factory(mode); f != nil {
+				rs.SetFetcher(f)
+			}
+			continue
+		}
+		if f := factory(mode); f != nil {
+			rs.SetFetcher(f)
+		}
+	}
+}
+
+// RecipeStrategiesWithFetch builds strategies and applies factory from recipe.fetch.
+func RecipeStrategiesWithFetch(factory FetchFactory, cfgs ...recipe.Config) ([]Strategy, error) {
+	out, err := RecipeStrategies(cfgs...)
+	if err != nil {
+		return nil, err
+	}
+	ApplyFetchers(out, factory)
+	return out, nil
 }
 
 func NewRecipeStrategy(cfg recipe.Config) (*RecipeStrategy, error) {

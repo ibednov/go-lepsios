@@ -36,7 +36,10 @@ if shopErr := out.StatusError(); shopErr != nil {
 
 | Backend | Module | Notes |
 |---------|--------|-------|
-| scrapling-fetch | `github.com/ibednov/go-lepsios/scrapling` | `POST {baseURL}/fetch`; default mode from options |
-| wishimi-browser | `github.com/ibednov/go-lepsios/browser` | `Fetch` uses `FetchInPage(url, url)`; no response headers/final URL from the sidecar |
+| plain HTTP | this module `fetch.HTTP` | stdlib GET; recipe `fetch: http` |
+| scrapling-fetch | `github.com/ibednov/go-lepsios/scrapling` | `POST {baseURL}/fetch`; modes stealth/dynamic/http |
+| wishimi-browser | `github.com/ibednov/go-lepsios/browser` | `Fetch` uses `FetchInPage(url, url)`; recipe `fetch: browser` |
+
+Recipe/source field **`fetch`**: `http` | `stealth` | `dynamic` | `browser` — see `NormalizeMode` / `ValidMode` / `NeedsRemote`.
 
 URLs and keys come from config. Neither module hardcodes a host or token.

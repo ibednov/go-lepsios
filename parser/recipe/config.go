@@ -19,13 +19,27 @@ const KindListing = "listing"
 // Kind is the default/legacy alias for KindHTML.
 const Kind = KindHTML
 
+// Job axis: what the recipe runs as (parser engine).
+const (
+	JobCard    = "card"    // single product URL → card/price
+	JobListing = "listing" // harvest/listing page → product rows
+)
+
 // Config describes one shop (or host group) without a Go package.
-// Host wires these via RecipeStrategies (Builtin or CRM JSON later).
+// Three axes: job (card|listing) × fetch (http|stealth|dynamic|browser) × kind (html_jsonld|api_json|listing).
+// Host wires RecipeStrategies + fetch.Fetcher for non-http fetch.
 type Config struct {
-	Version         int      `json:"version"`
-	Code            string   `json:"code"` // strategy name for gates/logs
-	Hosts           []string `json:"hosts"`
-	PathRegex       string   `json:"path_regex,omitempty"`
+	Version int      `json:"version"`
+	Code    string   `json:"code"` // strategy name for gates/logs
+	Hosts   []string `json:"hosts"`
+	// Job: card | listing. Empty → inferred (listing fields → listing, else card).
+	Job string `json:"job,omitempty"`
+	// Kind extract: html_jsonld | api_json | listing. Empty → inferred from fields.
+	Kind string `json:"kind,omitempty"`
+	// Fetch transport: http | stealth | dynamic | browser. Empty → http.
+	Fetch string `json:"fetch,omitempty"`
+
+	PathRegex string `json:"path_regex,omitempty"`
 	// PathIDGroup — 1-based capture group used by embedded_*_by_id extractors (0 = off).
 	PathIDGroup int `json:"path_id_group,omitempty"`
 	// RejectPathGroup1 — if PathRegex group 1 is in this list → invalid_input.
@@ -154,7 +168,65 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	if j := strings.TrimSpace(strings.ToLower(c.Job)); j != "" && j != JobCard && j != JobListing {
+		return fmt.Errorf("recipe %q: unknown job %q (card|listing)", c.Code, c.Job)
+	}
+	if k := strings.TrimSpace(strings.ToLower(c.Kind)); k != "" &&
+		k != KindHTML && k != KindAPI && k != KindListing {
+		return fmt.Errorf("recipe %q: unknown kind %q", c.Code, c.Kind)
+	}
+	if f := strings.TrimSpace(c.Fetch); f != "" {
+		switch strings.ToLower(f) {
+		case "http", "stealth", "dynamic", "browser":
+		default:
+			return fmt.Errorf("recipe %q: unknown fetch %q (http|stealth|dynamic|browser)", c.Code, c.Fetch)
+		}
+	}
 	return nil
+}
+
+// EffectiveJob returns job axis (default card; listing if listing extract fields set).
+func (c Config) EffectiveJob() string {
+	switch j := strings.TrimSpace(strings.ToLower(c.Job)); j {
+	case JobCard, JobListing:
+		return j
+	}
+	if c.looksListing() {
+		return JobListing
+	}
+	return JobCard
+}
+
+// EffectiveKind returns extract kind.
+func (c Config) EffectiveKind() string {
+	switch k := strings.TrimSpace(strings.ToLower(c.Kind)); k {
+	case KindHTML, KindAPI, KindListing:
+		return k
+	}
+	if c.looksListing() && c.EffectiveJob() == JobListing {
+		return KindListing
+	}
+	if strings.TrimSpace(c.APIURLTemplate) != "" || len(c.APIURLTemplates) > 0 {
+		return KindAPI
+	}
+	return KindHTML
+}
+
+// EffectiveFetch returns transport mode (default http).
+func (c Config) EffectiveFetch() string {
+	f := strings.TrimSpace(strings.ToLower(c.Fetch))
+	if f == "" {
+		return "http"
+	}
+	return f
+}
+
+func (c Config) looksListing() bool {
+	return strings.TrimSpace(c.ProductLinkRegex) != "" ||
+		strings.TrimSpace(c.ListingURLTemplate) != "" ||
+		strings.TrimSpace(c.ListingItemsPath) != "" ||
+		strings.EqualFold(strings.TrimSpace(c.ListingKind), "json_products") ||
+		strings.EqualFold(strings.TrimSpace(c.ListingKind), "html_links")
 }
 
 func (c Config) withDefaults() Config {
@@ -162,6 +234,9 @@ func (c Config) withDefaults() Config {
 	if out.Version == 0 {
 		out.Version = 1
 	}
+	out.Job = out.EffectiveJob()
+	out.Kind = out.EffectiveKind()
+	out.Fetch = out.EffectiveFetch()
 	if len(out.Title) == 0 {
 		out.Title = []string{"jsonld_product_name", "og_title"}
 	}

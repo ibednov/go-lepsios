@@ -21,6 +21,9 @@ type SourceConfig struct {
 	Enabled       bool
 	RateLimitRPS  float64
 	AdapterConfig json.RawMessage
+	// Fetch transport: http | stealth | dynamic | browser. Empty = http.
+	// Host resolves to fetch.Fetcher; leaf adapters do not call remote themselves.
+	Fetch string
 }
 
 // Factory constructs an adapter for one database-configured source.
