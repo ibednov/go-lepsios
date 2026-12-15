@@ -1,14 +1,16 @@
 package middleware
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/ibednov/go-lepsios/auth/claims"
 	"github.com/ibednov/go-lepsios/auth/validator"
 	httpmw "github.com/ibednov/go-lepsios/httpx/middleware"
 )
 
-// Optional authenticates requests when Bearer JWT is present and valid.
-// Missing or invalid token does not block the request.
+// Optional attaches a principal when a valid Bearer JWT is present.
+// No Authorization header → anonymous. Header present but invalid/empty → 401.
 func Optional(v validator.TokenValidator, opts ...Option) gin.HandlerFunc {
 	o := applyOptions(opts)
 	return func(c *gin.Context) {
@@ -17,15 +19,22 @@ func Optional(v validator.TokenValidator, opts ...Option) gin.HandlerFunc {
 			return
 		}
 
-		raw, ok := extractBearer(c.GetHeader("Authorization"))
-		if !ok {
+		authz := strings.TrimSpace(c.GetHeader("Authorization"))
+		if authz == "" {
 			c.Next()
+			return
+		}
+
+		raw, ok := extractBearer(authz)
+		if !ok {
+			// Header present but not a usable Bearer token (incl. "Bearer ").
+			unauthorized(c, o, "INVALID_TOKEN", "Invalid or expired token")
 			return
 		}
 
 		principal, err := v.ValidateToken(c.Request.Context(), raw)
 		if err != nil {
-			c.Next()
+			unauthorized(c, o, "INVALID_TOKEN", "Invalid or expired token")
 			return
 		}
 

@@ -65,7 +65,8 @@ func Handle(c *gin.Context, err error, mapper ErrorMapper, localizer *i18n.Local
 	httpCode, errorCode, messageKey, ok := mapper(err)
 	if !ok {
 		logger.Error().Err(err).Str("path", c.Request.URL.Path).Msg("http.unmapped_error")
-		Internal(c, err.Error())
+		// never echo raw err to client
+		Internal(c, "Internal error")
 		return
 	}
 

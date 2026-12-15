@@ -53,6 +53,20 @@ func TestMapperHTTPStatusOverride(t *testing.T) {
 	}
 }
 
+func TestMapperDoesNotLeakRawError(t *testing.T) {
+	m := Mapper(nil, http.StatusBadRequest)
+	_, code, msg, ok := m(errors.New(`ERROR: invalid input syntax for type uuid: "" (SQLSTATE 22P02)`))
+	if !ok {
+		t.Fatal("expected mapping")
+	}
+	if code != string(CodeInternal) {
+		t.Fatalf("code=%s", code)
+	}
+	if msg != "errors.internal" {
+		t.Fatalf("leaked message: %s", msg)
+	}
+}
+
 func TestUnwrap(t *testing.T) {
 	base := errors.New("root")
 	e := Wrap("DOMAIN.WRAP", "wrapped", base)

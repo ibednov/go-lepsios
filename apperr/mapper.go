@@ -13,7 +13,9 @@ const CodeInternal Code = "INTERNAL_ERROR"
 
 // Mapper builds an httpx response.ErrorMapper. localize translates an i18n
 // message key to a user-facing string (nil keeps the key). defaultStatus is used
-// for orrors that carry no explicit HTTP status.
+// for errors that carry no explicit HTTP status.
+//
+// Untyped errors never expose err.Error() to the client (SQL/stack leak guard).
 func Mapper(localize func(messageKey string) string, defaultStatus int) response.ErrorMapper {
 	if localize == nil {
 		localize = func(k string) string { return k }
@@ -33,6 +35,7 @@ func Mapper(localize func(messageKey string) string, defaultStatus int) response
 			}
 			return status, e.GetErrorCode(), localize(e.GetMessageKey()), true
 		}
-		return defaultStatus, string(CodeInternal), err.Error(), true
+		// ponytail: generic body only — details stay in server logs
+		return defaultStatus, string(CodeInternal), localize("errors.internal"), true
 	}
 }
