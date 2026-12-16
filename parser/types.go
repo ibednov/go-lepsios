@@ -62,6 +62,10 @@ func (e *SidecarError) APIErrorCode() string {
 		return "PARSER_INVALID_URL"
 	case "no_price":
 		return "PARSER_PRICE_UNAVAILABLE"
+	case "shop_unavailable":
+		return "PARSER_SHOP_UNAVAILABLE"
+	case "timeout":
+		return "PARSER_TIMEOUT"
 	default:
 		return "PARSER_PARSE_FAILED"
 	}

@@ -2,19 +2,23 @@ package parser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ibednov/go-lepsios/browser"
 	"github.com/ibednov/go-lepsios/currency"
 	"github.com/ibednov/go-lepsios/fetch"
+	"github.com/ibednov/go-lepsios/log"
 	"github.com/ibednov/go-lepsios/parser/fetchretry"
 	"github.com/ibednov/go-lepsios/parser/recipe"
+	"golang.org/x/sync/singleflight"
 )
 
 // RecipeStrategy is a config-driven Strategy (html_jsonld and/or api_json).
@@ -25,6 +29,20 @@ type RecipeStrategy struct {
 	fetcher fetch.Fetcher // optional; scrapling/browser — nil = plain http.Client
 	pages   browser.PageFetcher
 }
+
+// F2-7: one HTML/API extract shared by ParseCard + ParseProductImageURL (90s TTL).
+const extractCacheTTL = 90 * time.Second
+
+type extractCacheEntry struct {
+	snap recipe.Snapshot
+	err  error
+	at   time.Time
+}
+
+var (
+	extractFlight singleflight.Group
+	extractCache  sync.Map // key code\0url → extractCacheEntry
+)
 
 // SetFetcher replaces plain http GET with an injected transport (scrapling, …).
 // nil restores http.Client. Extract path unchanged.
@@ -93,7 +111,7 @@ func NewRecipeStrategy(cfg recipe.Config) (*RecipeStrategy, error) {
 	return &RecipeStrategy{
 		cfg:    cfg,
 		path:   path,
-		client: &http.Client{Timeout: 12 * time.Second},
+		client: &http.Client{Timeout: 8 * time.Second}, // F2-7: outbound 5–8s
 	}, nil
 }
 
@@ -131,7 +149,7 @@ func (s *RecipeStrategy) Parse(ctx context.Context, normalizedURL string) (RawPa
 	// one extract for card+image (avoid ParseCard+ParseProductImageURL double fetch)
 	snap, err := s.extract(ctx, normalizedURL)
 	if err != nil {
-		return RawParseResult{}, &SidecarError{Code: "parse_failed", Source: "parser." + s.cfg.Code + ".parse", Err: err}
+		return RawParseResult{}, sidecarFromExtract("parse_failed", "parser."+s.cfg.Code+".parse", err)
 	}
 	out, err := s.cardFromSnap(normalizedURL, snap)
 	if err != nil {
@@ -149,7 +167,7 @@ func (s *RecipeStrategy) ParseCard(ctx context.Context, normalizedURL string) (R
 	}
 	snap, err := s.extract(ctx, normalizedURL)
 	if err != nil {
-		return RawParseResult{}, &SidecarError{Code: "parse_failed", Source: "parser." + s.cfg.Code + ".parse_card", Err: err}
+		return RawParseResult{}, sidecarFromExtract("parse_failed", "parser."+s.cfg.Code+".parse_card", err)
 	}
 	return s.cardFromSnap(normalizedURL, snap)
 }
@@ -190,7 +208,7 @@ func (s *RecipeStrategy) ParseProductImageURL(ctx context.Context, normalizedURL
 	}
 	snap, err := s.extract(ctx, normalizedURL)
 	if err != nil {
-		return nil, &SidecarError{Code: "parse_failed", Source: "parser." + s.cfg.Code + ".parse_product_image", Err: err}
+		return nil, sidecarFromExtract("parse_failed", "parser."+s.cfg.Code+".parse_product_image", err)
 	}
 	if snap.ImageURL == "" {
 		return nil, nil
@@ -199,14 +217,85 @@ func (s *RecipeStrategy) ParseProductImageURL(ctx context.Context, normalizedURL
 	return &u, nil
 }
 
-func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Snapshot, error) {
+func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (snap recipe.Snapshot, err error) {
+	// F2-7: panic → structured error (was INTERNAL_ERROR 500 on bad HTML)
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("extract panic: %v", r)
+			snap = recipe.Snapshot{}
+			log.Error("parser.recipe.extract.panic", "strategy", s.cfg.Code, "url", pageURL, "panic", fmt.Sprint(r))
+		}
+	}()
+
 	// ozon /t/share → composer needs /product/... path (short composer = empty widgets)
 	pageURL = s.resolveShareURL(ctx, pageURL)
+	key := s.cfg.Code + "\x00" + pageURL
+	if v, ok := extractCache.Load(key); ok {
+		e := v.(extractCacheEntry)
+		if time.Since(e.at) < extractCacheTTL {
+			return e.snap, e.err
+		}
+	}
+
+	type result struct {
+		snap recipe.Snapshot
+		err  error
+	}
+	v, _, _ := extractFlight.Do(key, func() (interface{}, error) {
+		start := time.Now()
+		// detach cancel so concurrent waiters aren't poisoned by first client cancel
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+		defer cancel()
+		s2, e2 := s.extractUncached(bg, pageURL)
+		// do not cache client cancel / short-lived timeouts
+		if e2 == nil || isCacheableExtractErr(e2) {
+			extractCache.Store(key, extractCacheEntry{snap: s2, err: e2, at: time.Now()})
+		}
+		log.Info("parser.recipe.extract",
+			"strategy", s.cfg.Code,
+			"url", pageURL,
+			"duration_ms", time.Since(start).Milliseconds(),
+			"ok", e2 == nil,
+			"has_title", strings.TrimSpace(s2.Title) != "",
+			"has_price", s2.HasPrice,
+			"has_image", strings.TrimSpace(s2.ImageURL) != "",
+		)
+		return result{snap: s2, err: e2}, nil
+	})
+	r := v.(result)
+	return r.snap, r.err
+}
+
+func isCacheableExtractErr(err error) bool {
+	// ponytail: only success is shared; 468/5xx can recover after SetPages/scrapling
+	return false
+}
+
+// sidecarFromExtract maps transport/shop failures to stable codes (F2-7 OZ opaque 500).
+func sidecarFromExtract(code, source string, err error) *SidecarError {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return &SidecarError{Code: "timeout", Source: source, Err: err}
+	}
+	var st *fetchretry.HTTPStatusError
+	if errors.As(err, &st) {
+		return &SidecarError{Code: "shop_unavailable", Source: source, Err: err}
+	}
+	if fetchretry.Retryable(err) {
+		return &SidecarError{Code: "shop_unavailable", Source: source, Err: err}
+	}
+	return &SidecarError{Code: code, Source: source, Err: err}
+}
+
+func (s *RecipeStrategy) extractUncached(ctx context.Context, pageURL string) (recipe.Snapshot, error) {
 	id := s.pathProductID(pageURL)
 	templates := s.apiTemplates()
 	var apiSnap recipe.Snapshot
 	var apiOK bool
 	var lastErr error
+	fetchStart := time.Now()
 	for _, tpl := range templates {
 		apiURL, err := s.expandURLTemplate(tpl, pageURL, id)
 		if err != nil {
@@ -233,9 +322,11 @@ func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Sn
 		if htmlBody, err := s.fetchURL(ctx, pageURL, pageURL, "text/html,application/xhtml+xml"); err == nil {
 			apiSnap = mergeHTMLRefine(apiSnap, recipe.ExtractPage(htmlBody, s.cfg, id))
 		}
+		log.Info("parser.recipe.extract.steps", "strategy", s.cfg.Code, "path", "api+html_refine", "fetch_ms", time.Since(fetchStart).Milliseconds())
 		return apiSnap, nil
 	}
 	if apiOK {
+		log.Info("parser.recipe.extract.steps", "strategy", s.cfg.Code, "path", "api", "fetch_ms", time.Since(fetchStart).Milliseconds())
 		return apiSnap, nil
 	}
 	if len(templates) > 0 && !s.cfg.APIHTMLFallback {
@@ -251,6 +342,7 @@ func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (recipe.Sn
 		}
 		return recipe.Snapshot{}, err
 	}
+	log.Info("parser.recipe.extract.steps", "strategy", s.cfg.Code, "path", "html", "fetch_ms", time.Since(fetchStart).Milliseconds())
 	return recipe.ExtractPage(body, s.cfg, id), nil
 }
 
@@ -561,8 +653,9 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 		ua = "Mozilla/5.0 (compatible; Parser/1.0)"
 	}
 	headers := s.requestHeaders(warmupURL, accept)
+	// F2-7: max 1 retry (2 attempts)
 	var last error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 2; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 		if err != nil {
 			return "", err
@@ -574,7 +667,7 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 		resp, err := s.client.Do(req)
 		if err != nil {
 			last = err
-			if fetchretry.Retryable(err) && attempt < 2 {
+			if fetchretry.Retryable(err) && attempt < 1 {
 				_ = fetchretry.Wait(ctx, attempt+1, 0)
 				continue
 			}
@@ -589,7 +682,7 @@ func (s *RecipeStrategy) fetchURL(ctx context.Context, warmupURL, targetURL, acc
 		body, err := s.finishFetch(ctx, warmupURL, targetURL, accept, resp.StatusCode, string(b))
 		if err != nil {
 			last = err
-			if (resp.StatusCode >= 500 || resp.StatusCode == 429) && attempt < 2 {
+			if (resp.StatusCode >= 500 || resp.StatusCode == 429) && attempt < 1 {
 				_ = fetchretry.Wait(ctx, attempt+1, 0)
 				continue
 			}
@@ -612,8 +705,9 @@ type RequestFetcher interface {
 func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetURL, accept string) (string, error) {
 	headers := s.requestHeaders(warmupURL, accept)
 	preferJSON := strings.Contains(strings.ToLower(accept), "json")
+	// F2-7: max 1 retry (2 attempts)
 	var last error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 2; attempt++ {
 		var res fetch.Result
 		var err error
 		if rf, ok := s.fetcher.(RequestFetcher); ok {
@@ -623,7 +717,7 @@ func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetU
 		}
 		if err != nil {
 			last = err
-			if fetchretry.Retryable(err) && attempt < 2 {
+			if fetchretry.Retryable(err) && attempt < 1 {
 				_ = fetchretry.Wait(ctx, attempt+1, 0)
 				continue
 			}
@@ -632,7 +726,7 @@ func (s *RecipeStrategy) fetchViaFetcher(ctx context.Context, warmupURL, targetU
 		body, err := s.finishFetch(ctx, warmupURL, targetURL, accept, res.Status, res.HTML)
 		if err != nil {
 			last = err
-			if (res.Status >= 500 || res.Status == 429) && attempt < 2 {
+			if (res.Status >= 500 || res.Status == 429) && attempt < 1 {
 				_ = fetchretry.Wait(ctx, attempt+1, 0)
 				continue
 			}

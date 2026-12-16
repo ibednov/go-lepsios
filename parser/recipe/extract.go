@@ -9,6 +9,12 @@ import (
 	"strings"
 )
 
+// regexp used by enlargeOnlinerImgproxy (compiled once).
+var (
+	imgproxyW = regexp.MustCompile(`/w:\d+`)
+	imgproxyH = regexp.MustCompile(`/h:\d+`)
+)
+
 var (
 	ldJSONPattern  = regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
 	ogTitlePattern = regexp.MustCompile(`(?is)<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']`)
@@ -357,34 +363,47 @@ func upscaleFitURL(imageURL, to string) string {
 	return imageURL
 }
 
-// unwrapImgproxySource recovers the original URL from onliner/imgproxy paths
-// that encode the source as path-segment base64 after /f:jpg/ (F2-8).
+// unwrapImgproxySource normalizes image URLs for download.
+// Onliner: content.onliner.by is 403 from DC egress; keep imgproxy and enlarge (F2-8).
+// Other imgproxy hosts: recover source after /f:jpg|webp|png/.
 func unwrapImgproxySource(imageURL string) string {
-	const marker = "/f:jpg/"
-	idx := strings.Index(imageURL, marker)
-	if idx < 0 {
+	if strings.Contains(imageURL, "imgproxy.onliner.by") {
+		return enlargeOnlinerImgproxy(imageURL)
+	}
+	for _, marker := range []string{"/f:jpg/", "/f:jpeg/", "/f:webp/", "/f:png/"} {
+		idx := strings.Index(imageURL, marker)
+		if idx < 0 {
+			continue
+		}
+		encoded := strings.ReplaceAll(imageURL[idx+len(marker):], "/", "")
+		if encoded == "" {
+			return imageURL
+		}
+		if m := len(encoded) % 4; m != 0 {
+			encoded += strings.Repeat("=", 4-m)
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(encoded, "="))
+		if err != nil {
+			raw, err = base64.StdEncoding.DecodeString(encoded)
+		}
+		if err != nil {
+			return imageURL
+		}
+		out := strings.TrimSpace(string(raw))
+		if strings.HasPrefix(out, "http://") || strings.HasPrefix(out, "https://") {
+			return out
+		}
 		return imageURL
-	}
-	encoded := strings.ReplaceAll(imageURL[idx+len(marker):], "/", "")
-	if encoded == "" {
-		return imageURL
-	}
-	// pad base64
-	if m := len(encoded) % 4; m != 0 {
-		encoded += strings.Repeat("=", 4-m)
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(encoded, "="))
-	if err != nil {
-		raw, err = base64.StdEncoding.DecodeString(encoded)
-	}
-	if err != nil {
-		return imageURL
-	}
-	out := strings.TrimSpace(string(raw))
-	if strings.HasPrefix(out, "http://") || strings.HasPrefix(out, "https://") {
-		return out
 	}
 	return imageURL
+}
+
+// enlargeOnlinerImgproxy bumps w/h so card thumbs are usable as wish previews.
+func enlargeOnlinerImgproxy(imageURL string) string {
+	// ponytail: fixed 800px; adaptive sizes only if shops start rejecting
+	out := imgproxyW.ReplaceAllString(imageURL, "/w:800")
+	out = imgproxyH.ReplaceAllString(out, "/h:800")
+	return out
 }
 
 
