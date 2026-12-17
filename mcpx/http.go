@@ -168,8 +168,19 @@ func NewHandler(cfg HandlerConfig, mw Middleware) http.Handler {
 		if cfg.MaxBodyBytes > 0 {
 			r.Body = http.MaxBytesReader(w, r.Body, cfg.MaxBodyBytes)
 		}
-		mcpHandler.ServeHTTP(w, r)
+		mcpHandler.ServeHTTP(charsetWriter{ResponseWriter: w}, r)
 	})
 
 	return mw.Wrap(limited)
+}
+
+// charsetWriter forces UTF-8 on SSE (F3-9).
+type charsetWriter struct{ http.ResponseWriter }
+
+func (w charsetWriter) WriteHeader(status int) {
+	ct := w.Header().Get("Content-Type")
+	if ct == "text/event-stream" || strings.HasPrefix(ct, "text/event-stream;") {
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	}
+	w.ResponseWriter.WriteHeader(status)
 }

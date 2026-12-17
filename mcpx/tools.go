@@ -23,10 +23,20 @@ type ToolServer struct {
 	Mapper   ErrorMapper
 }
 
+func boolPtr(v bool) *bool { return &v }
+
 // ReadTool registers a metered, read-only tool. The handler meters the call,
 // runs fn, and maps any error through ts.Mapper before returning it to the agent.
 func ReadTool[IN any](ts *ToolServer, name, desc string, fn func(context.Context, IN) (map[string]any, error)) {
-	mcp.AddTool(ts.MCP, &mcp.Tool{Name: name, Description: desc},
+	mcp.AddTool(ts.MCP, &mcp.Tool{
+		Name:        name,
+		Description: desc,
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:   true,
+			IdempotentHint: true,
+			OpenWorldHint:  boolPtr(false),
+		},
+	},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in IN) (*mcp.CallToolResult, map[string]any, error) {
 			if ts.Meter != nil {
 				if err := ts.Meter.Meter(ctx, ts.Identity, name); err != nil {
@@ -45,7 +55,16 @@ func ReadTool[IN any](ts *ToolServer, name, desc string, fn func(context.Context
 // refused with Coded("write_scope_required") BEFORE any work or metering happens,
 // so a read key never touches product state or consumes quota on a write tool.
 func WriteTool[IN any](ts *ToolServer, name, desc string, fn func(context.Context, IN) (map[string]any, error)) {
-	mcp.AddTool(ts.MCP, &mcp.Tool{Name: name, Description: desc},
+	mcp.AddTool(ts.MCP, &mcp.Tool{
+		Name:        name,
+		Description: desc,
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: boolPtr(true),
+			IdempotentHint:  false,
+			OpenWorldHint:   boolPtr(false),
+		},
+	},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in IN) (*mcp.CallToolResult, map[string]any, error) {
 			if !ts.Identity.CanWrite() {
 				return nil, nil, Coded("write_scope_required")
