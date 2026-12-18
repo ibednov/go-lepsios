@@ -362,30 +362,12 @@ func modelPresent(hay, model string) bool {
 	if normModel == "" {
 		return true
 	}
-	// Whole-word tokens only — "air" must not match inside "airpods".
-	allWords := true
+	// Whole-word tokens only — "air" must not match inside "airpods";
+	// "365" must not match inside p247936577 / 4714033651271.
+	// ponytail: no compact substring path (ec200⊂gigabytec200).
 	for _, tok := range strings.Fields(normModel) {
 		if !strings.Contains(normHay, " "+tok+" ") {
-			allWords = false
-			break
-		}
-	}
-	if allWords {
-		return true
-	}
-	// Compact form: iphone15pro — reject when a model token is a proper
-	// substring of a longer hay token (air ⊂ airpods).
-	compactHay := strings.ReplaceAll(strings.TrimSpace(normHay), " ", "")
-	compactModel := strings.ReplaceAll(normModel, " ", "")
-	if compactModel == "" || !strings.Contains(compactHay, compactModel) {
-		return false
-	}
-	hayToks := strings.Fields(strings.TrimSpace(normHay))
-	for _, tok := range strings.Fields(normModel) {
-		for _, ht := range hayToks {
-			if ht != tok && strings.Contains(ht, tok) && len(ht) > len(tok) {
-				return false
-			}
+			return false
 		}
 	}
 	return true

@@ -201,3 +201,40 @@ func TestMatchRejectsAirPodsForiPhoneAir(t *testing.T) {
 		t.Fatalf("want iPhone Air URL, got status=%s url=%s conf=%.2f", ok.Status, ok.URL, ok.Confidence)
 	}
 }
+
+// Short/digit model codes must not match as substrings inside longer path tokens
+// (Microsoft 365 → p247936577 / 4714033651271; q2 → bq_2405).
+func TestMatchRejectsShortModelSubstringInDigits(t *testing.T) {
+	cases := []struct {
+		model string
+		url   string
+		title string
+	}{
+		{"365", "https://moyo.by/p247936577-noutbuk-asus-vivobook.html", "Ноутбук ASUS Vivobook"},
+		{"365", "https://moyo.by/p249436512-detskij-mikroskop-mikmed.html", "Микроскоп"},
+		{"365", "https://justmobile.by/wspeaker/defender/4714033651271", "Defender Boomer"},
+		{"q2", "https://shop.example/bq_2405", "Random BQ"},
+		{"ec200", "https://shop.example/gigabyte-c200", "Gigabyte C200"},
+	}
+	for _, tc := range cases {
+		got := resolve.Match(resolve.MatchInput{
+			Identity:   resolve.Identity{Brand: "Microsoft", Model: tc.model, Title: "Microsoft " + tc.model},
+			Method:     resolve.MethodSitemapIdentity,
+			Candidates: []resolve.Candidate{{URL: tc.url, Title: tc.title}},
+		})
+		if got.Status == resolve.StatusOK {
+			t.Fatalf("model %q false OK on %s conf=%.2f", tc.model, tc.url, got.Confidence)
+		}
+	}
+	// Real path token still matches (whole word q2).
+	ok := resolve.Match(resolve.MatchInput{
+		Identity: resolve.Identity{Brand: "Qidi", Model: "q2", Title: "Qidi Q2"},
+		Method:   resolve.MethodSitemapIdentity,
+		Candidates: []resolve.Candidate{
+			{URL: "https://shop.example/qidi-q2-combo", Title: "Qidi Q2 Combo"},
+		},
+	})
+	if ok.Status != resolve.StatusOK {
+		t.Fatalf("want qidi-q2 OK, got %s conf=%.2f", ok.Status, ok.Confidence)
+	}
+}
