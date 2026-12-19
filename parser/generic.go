@@ -105,7 +105,7 @@ func (g *GenericJSONLD) cardFromSnap(snap recipe.Snapshot) (RawParseResult, erro
 	}
 	out := RawParseResult{
 		Title:    snap.Title,
-		Currency: currency.Normalize(currency.Code(snap.Currency), currency.BYN),
+		Currency: currency.Normalize(snap.Currency, currency.BYN),
 	}
 	if snap.HasPrice {
 		p := snap.Price
