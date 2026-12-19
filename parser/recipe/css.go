@@ -32,7 +32,10 @@ func cssPick(htmlBody, selector, attr string) string {
 		return ""
 	}
 	// meta → content; img/source/link → src/href
-	tag := strings.ToLower(goquery.NodeName(el.Get(0)))
+	tag := ""
+	if n := el.Nodes; len(n) > 0 && n[0] != nil {
+		tag = strings.ToLower(n[0].Data)
+	}
 	switch tag {
 	case "meta":
 		if v, ok := el.Attr("content"); ok {
