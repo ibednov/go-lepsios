@@ -111,7 +111,7 @@ func NewRecipeStrategy(cfg recipe.Config) (*RecipeStrategy, error) {
 	return &RecipeStrategy{
 		cfg:    cfg,
 		path:   path,
-		client: &http.Client{Timeout: 8 * time.Second}, // F2-7: outbound 5–8s
+		client: &http.Client{Timeout: 20 * time.Second}, // ponytail: bare GET; scrapling has own timeout
 	}, nil
 }
 
@@ -244,7 +244,14 @@ func (s *RecipeStrategy) extract(ctx context.Context, pageURL string) (snap reci
 	v, _, _ := extractFlight.Do(key, func() (interface{}, error) {
 		start := time.Now()
 		// detach cancel so concurrent waiters aren't poisoned by first client cancel
-		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+		// ponytail: honor caller deadline (card/scrapling timeout); default 90s
+		wall := 90 * time.Second
+		if dl, ok := ctx.Deadline(); ok {
+			if rem := time.Until(dl); rem > 0 {
+				wall = rem
+			}
+		}
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), wall)
 		defer cancel()
 		s2, e2 := s.extractUncached(bg, pageURL)
 		// do not cache client cancel / short-lived timeouts

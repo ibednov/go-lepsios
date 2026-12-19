@@ -9,12 +9,6 @@ import (
 	"strings"
 )
 
-// regexp used by enlargeOnlinerImgproxy (compiled once).
-var (
-	imgproxyW = regexp.MustCompile(`/w:\d+`)
-	imgproxyH = regexp.MustCompile(`/h:\d+`)
-)
-
 var (
 	ldJSONPattern  = regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
 	ogTitlePattern = regexp.MustCompile(`(?is)<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']`)
@@ -83,6 +77,8 @@ func ExtractPage(htmlBody string, cfg Config, pathID string) Snapshot {
 			out.Title = extractPlainH1(htmlBody)
 		case "title_regex":
 			out.Title = firstRegexCapture(htmlBody, cfg.TitleRegexes)
+		case "css_title":
+			out.Title = stripTitleSuffixes(cssPick(htmlBody, cfg.CSSTitle, ""), cfg.TitleStripSuffixes)
 		case "embedded_name_by_id":
 			if pathID != "" {
 				if p, ok := extractEmbeddedByID(htmlBody, pathID); ok {
@@ -121,6 +117,11 @@ func ExtractPage(htmlBody string, cfg Config, pathID string) Snapshot {
 			}
 		case "price_regex":
 			if p, ok := firstRegexPrice(htmlBody, cfg.PriceRegexes); ok {
+				out.Price = p
+				out.HasPrice = true
+			}
+		case "css_price":
+			if p, ok := cssPrice(htmlBody, cfg.CSSPrice, cfg.CSSPriceAttr); ok {
 				out.Price = p
 				out.HasPrice = true
 			}
@@ -169,6 +170,8 @@ func ExtractPage(htmlBody string, cfg Config, pathID string) Snapshot {
 			out.ImageURL = firstMeta(htmlBody, ogImagePattern, ogImageAlt)
 		case "image_regex":
 			out.ImageURL = firstRegexCapture(htmlBody, cfg.ImageRegexes)
+		case "css_image":
+			out.ImageURL = cssPick(htmlBody, cfg.CSSImage, cfg.CSSImageAttr)
 		case "next_data_image":
 			out.ImageURL = nextDataLookupString(htmlBody, cfg, cfg.NextDataImagePath)
 		case "microdata_image":
@@ -194,6 +197,8 @@ func ExtractPage(htmlBody string, cfg Config, pathID string) Snapshot {
 			if m := priceCurrencyPattern.FindStringSubmatch(htmlBody); len(m) >= 2 {
 				out.Currency = strings.TrimSpace(m[1])
 			}
+		case "css_currency":
+			out.Currency = strings.TrimSpace(cssPick(htmlBody, cfg.CSSCurrency, cfg.CSSCurrencyAttr))
 		case "default_currency":
 			out.Currency = cfg.DefaultCurrency
 		}
@@ -364,11 +369,11 @@ func upscaleFitURL(imageURL, to string) string {
 }
 
 // unwrapImgproxySource normalizes image URLs for download.
-// Onliner: content.onliner.by is 403 from DC egress; keep imgproxy and enlarge (F2-8).
+// Onliner: keep signed imgproxy URL as-is (mutating w/h breaks HMAC → 403).
 // Other imgproxy hosts: recover source after /f:jpg|webp|png/.
 func unwrapImgproxySource(imageURL string) string {
 	if strings.Contains(imageURL, "imgproxy.onliner.by") {
-		return enlargeOnlinerImgproxy(imageURL)
+		return imageURL // ponytail: no enlarge; use signed URL from API/HTML
 	}
 	for _, marker := range []string{"/f:jpg/", "/f:jpeg/", "/f:webp/", "/f:png/"} {
 		idx := strings.Index(imageURL, marker)
@@ -396,14 +401,6 @@ func unwrapImgproxySource(imageURL string) string {
 		return imageURL
 	}
 	return imageURL
-}
-
-// enlargeOnlinerImgproxy bumps w/h so card thumbs are usable as wish previews.
-func enlargeOnlinerImgproxy(imageURL string) string {
-	// ponytail: fixed 800px; adaptive sizes only if shops start rejecting
-	out := imgproxyW.ReplaceAllString(imageURL, "/w:800")
-	out = imgproxyH.ReplaceAllString(out, "/h:800")
-	return out
 }
 
 

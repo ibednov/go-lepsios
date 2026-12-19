@@ -11,11 +11,11 @@ func TestUnwrapImgproxySourceOnlinerKeepsImgproxy(t *testing.T) {
 	if !strings.Contains(got, "imgproxy.onliner.by") {
 		t.Fatalf("expected imgproxy host, got %q", got)
 	}
-	if !strings.Contains(got, "/w:800") || !strings.Contains(got, "/h:800") {
-		t.Fatalf("expected enlarged w/h, got %q", got)
+	if got != in {
+		t.Fatalf("must keep signed URL intact, got %q", got)
 	}
-	if strings.Contains(got, "content.onliner.by") {
-		t.Fatalf("must not unwrap to content.onliner.by (403): %q", got)
+	if strings.Contains(got, "/w:800") || strings.Contains(got, "content.onliner.by") {
+		t.Fatalf("must not mutate HMAC path or unwrap content host: %q", got)
 	}
 }
 

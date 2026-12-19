@@ -100,12 +100,20 @@ type Config struct {
 	// NoPrice: "error" (default) → no_price; "allow" → nil price OK
 	NoPrice string `json:"no_price,omitempty"`
 
+	// Optional goquery CSS (card HTML). Attr empty → element text; meta/img default content/src.
+	CSSTitle        string `json:"css_title,omitempty"`
+	CSSPrice        string `json:"css_price,omitempty"`
+	CSSPriceAttr    string `json:"css_price_attr,omitempty"`
+	CSSImage        string `json:"css_image,omitempty"`
+	CSSImageAttr    string `json:"css_image_attr,omitempty"`
+	CSSCurrency     string `json:"css_currency,omitempty"`
+	CSSCurrencyAttr string `json:"css_currency_attr,omitempty"`
+
 	// --- listing (KindListing / dual-mode card recipes that also harvest) ---
 	// ListingURLTemplate: {category}, {brand}, {page}, {cursor}. Empty = host builds URL.
 	ListingURLTemplate string `json:"listing_url_template,omitempty"`
 	// ListingKind: "html_links" | "json_products" (default html_links).
 	ListingKind string `json:"listing_kind,omitempty"`
-	// HTML: CSS-ish simple selectors are not used — regex / path patterns only (stdlib).
 	// ProductLinkRegex: full product URL match; group 1 = product key if set.
 	ProductLinkRegex string `json:"product_link_regex,omitempty"`
 	// ProductKeyGroup: 1-based capture for product key (0 = last path segment).
@@ -177,9 +185,9 @@ func (c Config) Validate() error {
 	}
 	if f := strings.TrimSpace(c.Fetch); f != "" {
 		switch strings.ToLower(f) {
-		case "http", "stealth", "dynamic", "browser":
+		case "http", "stealth", "dynamic", "browser", "scrapling":
 		default:
-			return fmt.Errorf("recipe %q: unknown fetch %q (http|stealth|dynamic|browser)", c.Code, c.Fetch)
+			return fmt.Errorf("recipe %q: unknown fetch %q (http|stealth|dynamic|browser|scrapling)", c.Code, c.Fetch)
 		}
 	}
 	return nil
