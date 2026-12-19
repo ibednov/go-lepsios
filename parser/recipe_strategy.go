@@ -169,7 +169,15 @@ func (s *RecipeStrategy) ParseCard(ctx context.Context, normalizedURL string) (R
 	if err != nil {
 		return RawParseResult{}, sidecarFromExtract("parse_failed", "parser."+s.cfg.Code+".parse_card", err)
 	}
-	return s.cardFromSnap(normalizedURL, snap)
+	out, err := s.cardFromSnap(normalizedURL, snap)
+	if err != nil {
+		return RawParseResult{}, err
+	}
+	// ponytail: Parse already set image; ParseCard was missing it → empty product photos
+	if img := strings.TrimSpace(snap.ImageURL); img != "" {
+		out.ImageURL = &img
+	}
+	return out, nil
 }
 
 func (s *RecipeStrategy) cardFromSnap(pageURL string, snap recipe.Snapshot) (RawParseResult, error) {
